@@ -41,7 +41,9 @@
         $steps = collect([
             ['done' => $setup['products'] > 0, 'title' => 'Add your products', 'text' => 'What you sell, with its cost and GST rate.', 'route' => 'admin.products.create', 'btn' => 'Add a product'],
             ['done' => $setup['plans'] > 0, 'title' => 'Create your plans', 'text' => 'Bundle products into plans and set the price and BV.', 'route' => 'admin.plans.create', 'btn' => 'Create a plan'],
-            ['done' => $setup['members'] > 0, 'title' => 'Share your first-member link', 'text' => 'The first person to join becomes the root of the team. Find the link on the Regions page.', 'route' => 'admin.regions.index', 'btn' => 'Open regions'],
+            ['done' => $setup['compensationReady'], 'title' => 'Save your compensation settings', 'text' => 'Open Settings, check the percentages and caps, and press Save. Until then no income is posted and a cycle cannot run.', 'route' => 'admin.settings.edit', 'btn' => 'Open settings'],
+            ['done' => $setup['paymentReady'], 'title' => 'Add your payment details', 'text' => 'The UPI ID or bank account members pay into. It is shown on the checkout page; without it they cannot pay.', 'route' => 'admin.site-content.edit', 'btn' => 'Open website settings'],
+            ['done' => $setup['members'] > 0, 'title' => 'Create the first member', 'text' => 'Each region starts with a root member that only you can create, on the Regions page. Everyone else joins through member invite links.', 'route' => 'admin.regions.index', 'btn' => 'Open regions'],
             ['done' => $setup['products'] > 0 && $setup['productsWithoutGst'] === 0, 'title' => 'Set a GST rate on every product',
                 'text' => $setup['productsWithoutGst'] > 0
                     ? $setup['productsWithoutGst'].' '.\Illuminate\Support\Str::plural('product', $setup['productsWithoutGst']).' '.($setup['productsWithoutGst'] === 1 ? 'has' : 'have').' no GST rate, so '.($setup['productsWithoutGst'] === 1 ? 'it is' : 'they are').' charged no tax.'
@@ -252,7 +254,7 @@
                                     <td class="font-monospace small text-primary">{{ $payment->order->order_code }}</td>
                                     <td>
                                         <span class="badge bg-light text-dark border text-capitalize">
-                                            {{ str_replace('_', ' ', $payment->method) }}
+                                            {{ $payment->methodLabel() }}
                                         </span>
                                     </td>
                                     <td class="text-body-tertiary small pe-3">{{ $payment->created_at->diffForHumans() }}</td>

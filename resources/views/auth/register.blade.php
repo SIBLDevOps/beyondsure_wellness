@@ -43,7 +43,7 @@
         @if (($regionFixed ?? false) && ($region ?? null))
             <input type="hidden" name="region" value="{{ $region->code }}">
             <p class="inline-flex items-center gap-1.5 rounded-full bg-sky-50 border border-sky-200 px-3 py-1 text-xs font-medium text-sky-700">
-                You are joining the <strong>{{ $region->name }}</strong> region
+                You are joining: <strong>{{ $region->name }}</strong>
             </p>
         @elseif (($regions ?? collect())->count() > 1)
             <div>
@@ -83,7 +83,7 @@
                     class="mt-1 w-full rounded-lg border border-slate-200 bg-slate-100 text-slate-600 cursor-not-allowed px-3.5 py-2.5 text-sm uppercase font-mono">
                 <p class="text-xs text-slate-500 mt-1"><i class="bi bi-lock-fill"></i> Invited by <strong>{{ $sponsorLocked->name }}</strong> ({{ $sponsorLocked->member_code }}). This comes from the link you opened and cannot be changed.</p>
             @else
-            <input id="sponsor_code" name="sponsor_code" type="text" value="{{ old('sponsor_code', $sponsor ?? '') }}" placeholder="e.g. BSW-1001" @required($sponsorRequired ?? false)
+            <input id="sponsor_code" name="sponsor_code" type="text" value="{{ old('sponsor_code', $sponsor ?? '') }}" placeholder="e.g. BSAB12CD" @required($sponsorRequired ?? false)
                 class="mt-1 w-full rounded-lg border @error('sponsor_code') border-red-500 focus:border-red-500 focus:ring-red-500 @else border-slate-300 focus:border-emerald-500 focus:ring-emerald-500 @enderror px-3.5 py-2.5 text-sm uppercase font-mono transition">
             @if ($sponsorRequired ?? false)
                 <p class="text-xs text-slate-500 mt-1">A sponsor code is required. Use the invite link your sponsor shared with you.</p>

@@ -30,7 +30,7 @@
                     <div class="progress mt-2" style="height:.45rem;">
                         <div class="progress-bar bg-info" style="width: {{ min(100, $weeklyPct) }}%"></div>
                     </div>
-                    <div class="text-body-tertiary mt-1" style="font-size: .72rem;">Based on your active plan's weekly cap</div>
+                    <div class="text-body-tertiary mt-1" style="font-size: .72rem;">How much of this week's matching limit you have used</div>
                 </div>
             </div>
         </div>
@@ -44,7 +44,7 @@
                     <div class="progress mt-2" style="height:.45rem;">
                         <div class="progress-bar bg-primary" style="width: {{ min(100, $monthlyPct) }}%"></div>
                     </div>
-                    <div class="text-body-tertiary mt-1" style="font-size: .72rem;">Based on your active plan's monthly cap</div>
+                    <div class="text-body-tertiary mt-1" style="font-size: .72rem;">How much of this month's matching limit you have used</div>
                 </div>
             </div>
         </div>
@@ -219,7 +219,7 @@
                             </td>
                             <td class="text-secondary small">{{ $entry->description }}</td>
                             <td class="text-end pe-3 {{ $entry->amount < 0 ? 'text-danger' : 'text-success' }} fw-semibold" data-sort-value="{{ $entry->amount }}">
-                                {{ $entry->amount >= 0 ? '+' : '' }}₹{{ number_format($entry->amount, 2) }}
+                                {{ $entry->amount >= 0 ? '+' : '−' }}₹{{ number_format(abs($entry->amount), 2) }}
                             </td>
                         </tr>
                     @empty

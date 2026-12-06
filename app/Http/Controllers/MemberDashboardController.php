@@ -2,8 +2,12 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\Announcement;
 use App\Models\Member;
+use App\Models\Plan;
+use App\Services\OnboardingService;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\View\View;
 
 class MemberDashboardController extends Controller
@@ -28,8 +32,8 @@ class MemberDashboardController extends Controller
 
         return view('member.dashboard', [
             // Announcements need their table; until the database update has been run the dashboard simply shows none.
-            'announcements' => \Illuminate\Support\Facades\Schema::hasTable('announcements') ? \App\Models\Announcement::visibleTo($member)->latest()->limit(3)->get() : collect(),
-            'onboarding' => app(\App\Services\OnboardingService::class)->progress($member),
+            'announcements' => Schema::hasTable('announcements') ? Announcement::visibleTo($member)->latest()->limit(3)->get() : collect(),
+            'onboarding' => app(OnboardingService::class)->progress($member),
             'member' => $member,
             'walletBalance' => $member->walletBalance(),
             'totalEarned' => $totalEarned,
@@ -47,9 +51,9 @@ class MemberDashboardController extends Controller
             'pendingCount' => $member->sponsoredMembers()->where('status', '!=', 'active')->count(),
             'activeDirectCount' => $member->sponsoredMembers()->where('status', 'active')->count(),
             // Plans the sponsor can pick for the person they invite: this region's active plans only.
-            'invitePlans' => \App\Models\Plan::where('region_id', $member->region_id)->where('is_active', true)->orderBy('price')->get(),
+            'invitePlans' => Plan::where('region_id', $member->region_id)->where('is_active', true)->orderBy('price')->get(),
             'legTotal' => $member->legTotal,
-            'recentOrders' => $member->orders()->with('plan')->latest()->limit(5)->get(),
+            'recentOrders' => $member->orders()->with('plan', 'payment')->latest()->limit(5)->get(),
             'recentLedger' => $member->ledgerEntries()->latest()->limit(8)->get(),
         ]);
     }

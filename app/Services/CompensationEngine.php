@@ -4,12 +4,15 @@ namespace App\Services;
 
 use App\Models\Cycle;
 use App\Models\LedgerEntry;
+use App\Models\LockedIncome;
 use App\Models\Member;
 use App\Models\MemberLegTotal;
 use App\Models\MemberWeeklyTotal;
 use App\Models\Order;
 use App\Models\Rank;
 use App\Models\Setting;
+use App\Support\BusinessDay;
+use App\Support\CompensationSettings;
 use Illuminate\Support\Facades\DB;
 
 class CompensationEngine
@@ -65,8 +68,8 @@ class CompensationEngine
         $this->breakerPct = (float) Setting::get('circuit_breaker_pct', 60) / 100;
         $this->eligibilityMinVolumes = Setting::getEligibilityMinVolumes();
         // Who has not paid yet earns sponsor and matching income only if the admin switched that on.
-        $this->inactiveEarnsSponsor = \App\Support\CompensationSettings::inactiveEarnsSponsor();
-        $this->inactiveEarnsMatching = \App\Support\CompensationSettings::inactiveEarnsMatching();
+        $this->inactiveEarnsSponsor = CompensationSettings::inactiveEarnsSponsor();
+        $this->inactiveEarnsMatching = CompensationSettings::inactiveEarnsMatching();
     }
 
     private bool $inactiveEarnsSponsor = false;
@@ -133,12 +136,12 @@ class CompensationEngine
      */
     public function releaseSponsorIncomeFor(Member $sponsor): float
     {
-        if (! \App\Models\LockedIncome::ready()) {
+        if (! LockedIncome::ready()) {
             return 0.0;
         }
 
         $released = 0.0;
-        $rows = \App\Models\LockedIncome::where('member_id', $sponsor->id)->where('type', 'sponsor')->whereNotNull('order_id')->whereNull('cycle_id')->get();
+        $rows = LockedIncome::where('member_id', $sponsor->id)->where('type', 'sponsor')->whereNotNull('order_id')->whereNull('cycle_id')->get();
 
         foreach ($rows as $row) {
             $order = Order::withoutGlobalScopes()->with('payment', 'member')->find($row->order_id);
@@ -172,8 +175,8 @@ class CompensationEngine
         $sum = (float) (clone $lines)->sum('amount');
         $lines->update(['cycle_id' => $cycle->id]);
 
-        if (\App\Models\LockedIncome::ready()) {
-            \App\Models\LockedIncome::where('order_id', $order->id)->whereNull('cycle_id')->update(['cycle_id' => $cycle->id]);
+        if (LockedIncome::ready()) {
+            LockedIncome::where('order_id', $order->id)->whereNull('cycle_id')->update(['cycle_id' => $cycle->id]);
         }
 
         return $sum;
@@ -201,7 +204,7 @@ class CompensationEngine
         if ($order->member->sponsor_id && $order->member->sponsor) {
             $sponsorAmt = round($bv * $this->sponsorPct, 2);
             $decided = LedgerEntry::where('order_id', $order->id)->where('type', 'sponsor')->exists()
-                || (\App\Models\LockedIncome::ready() && \App\Models\LockedIncome::where('order_id', $order->id)->where('type', 'sponsor')->exists());
+                || (LockedIncome::ready() && LockedIncome::where('order_id', $order->id)->where('type', 'sponsor')->exists());
 
             if ($decided) {
                 // Already paid, or already recorded as lost, when the payment was approved: decided once.
@@ -258,7 +261,7 @@ class CompensationEngine
         $pendingPayouts = [];
         $grossTotalAcrossNetwork = 0.0;
 
-        $ownTracked = \App\Support\BusinessDay::ownMatchReady();
+        $ownTracked = BusinessDay::ownMatchReady();
 
         foreach (MemberLegTotal::all() as $legTotal) {
             $matchedNow = min((float) $legTotal->left_bv, (float) $legTotal->right_bv);
@@ -361,15 +364,54 @@ class CompensationEngine
             ? ($availableBudget / $grossTotalAcrossNetwork)
             : 1.0;
 
-        foreach ($pendingPayouts as $p) {
-            $finalAmt = round($p['gross'] * $networkScale, 2);
+        // When the pool is the limit, the lines are shared out to the exact paisa: rounding each line on its own to the
+        // nearest paisa could add up to a few paise more than the pool holds.
+        $finalAmounts = $networkScale < 1.0
+            ? $this->shareOut(array_map(fn (array $p) => $p['gross'] * $networkScale, $pendingPayouts), $availableBudget)
+            : array_map(fn (array $p) => round($p['gross'], 2), $pendingPayouts);
 
-            if ($finalAmt > 0) {
-                $totalPaid += $this->payMatching($p['payee'], $p['source'], $finalAmt, $p['level'], $cycle, $isoYear, $isoWeek, $p['root']);
+        foreach ($pendingPayouts as $i => $p) {
+            if ($finalAmounts[$i] > 0) {
+                $totalPaid += $this->payMatching($p['payee'], $p['source'], $finalAmounts[$i], $p['level'], $cycle, $isoYear, $isoWeek, $p['root']);
             }
         }
 
         return $totalPaid;
+    }
+
+    /**
+     * Turns exact shares of a fixed budget into whole-paise amounts that never add up to more than the budget. Every
+     * share is first cut down to whole paise; the few paise that leaves over go, one each, to the shares that lost the
+     * biggest fraction. No share ends up more than one paisa away from its exact value.
+     *
+     * @param  array<int, float>  $amounts
+     * @return array<int, float>
+     */
+    private function shareOut(array $amounts, float $budget): array
+    {
+        $paise = [];
+        $fractions = [];
+
+        foreach ($amounts as $key => $amount) {
+            // Rounding to 4 places only removes floating-point noise (1234.99999999 paise is 1235 paise, not 1234).
+            $exact = max(0.0, round($amount * 100, 4));
+            $paise[$key] = (int) floor($exact);
+            $fractions[$key] = $exact - $paise[$key];
+        }
+
+        $left = (int) floor(round($budget * 100, 4)) - array_sum($paise);
+        arsort($fractions);
+
+        foreach ($fractions as $key => $fraction) {
+            if ($left <= 0 || $fraction <= 0) {
+                break;
+            }
+
+            $paise[$key]++;
+            $left--;
+        }
+
+        return array_map(fn (int $p) => $p / 100, $paise);
     }
 
     /** True when the members placed directly under this one, on the left and on the right, have both paid. */
@@ -384,6 +426,7 @@ class CompensationEngine
         return $heads->where('position', 'left')->where('status', 'active')->isNotEmpty()
             && $heads->where('position', 'right')->where('status', 'active')->isNotEmpty();
     }
+
     /**
      * Sponsor income on a purchase is paid only if the sponsor was active by the end (23:59, India time) of the day the
      * buyer paid. A sponsor who activates the next day earns from that day on. The admin switch for non-active members
@@ -409,16 +452,16 @@ class CompensationEngine
 
         $bought = $order->payment?->paid_at ?? $order->payment?->verified_at ?? $order->created_at;
 
-        return \App\Support\BusinessDay::date($sponsor->activated_at) <= \App\Support\BusinessDay::date($bought);
+        return BusinessDay::date($sponsor->activated_at) <= BusinessDay::date($bought);
     }
 
     private function lockSponsorIncome(Member $sponsor, Order $order, ?Cycle $cycle, float $amount): void
     {
-        if (! \App\Models\LockedIncome::ready()) {
+        if (! LockedIncome::ready()) {
             return;
         }
 
-        \App\Models\LockedIncome::create([
+        LockedIncome::create([
             'member_id' => $sponsor->id,
             'source_member_id' => $order->member_id,
             'cycle_id' => $cycle?->id,
@@ -433,11 +476,11 @@ class CompensationEngine
     /** Remembers matching income a member could not receive because they have not bought a plan. Never paid. */
     private function lockIncome(?Member $member, Member $source, Cycle $cycle, int $level, float $amount): void
     {
-        if (! $member || $amount <= 0 || $member->status === 'active' || ! \App\Models\LockedIncome::ready()) {
+        if (! $member || $amount <= 0 || $member->status === 'active' || ! LockedIncome::ready()) {
             return;
         }
 
-        \App\Models\LockedIncome::create([
+        LockedIncome::create([
             'member_id' => $member->id,
             'source_member_id' => $source->id,
             'cycle_id' => $cycle->id,
@@ -498,7 +541,7 @@ class CompensationEngine
      */
     private function withRoot(Member $node, array $payees): array
     {
-        if (! \App\Support\CompensationSettings::rootAlwaysPaid() || ! $node->placement_id || ! $node->path || count($payees) < 2) {
+        if (! CompensationSettings::rootAlwaysPaid() || ! $node->placement_id || ! $node->path || count($payees) < 2) {
             return $payees;
         }
 
@@ -552,9 +595,13 @@ class CompensationEngine
             'cycle_id' => $cycle->id,
             'type' => 'matching',
             'amount' => $payAmt,
-            'description' => $isRoot
-                ? "Root matching (level {$level}, always in the window) from {$sourceNode->member_code}"
-                : "Matching cascade (Level {$level}) from {$sourceNode->member_code}",
+            // Reports read the level back out of this text ("Level N"), so every wording keeps it.
+            'description' => match (true) {
+                $isRoot => "Root matching (level {$level}, always in the window) from {$sourceNode->member_code}",
+                // The member's own two legs matched: "from <their own code>" would only confuse them.
+                $payee->id === $sourceNode->id => "Matching on your own left and right legs (Level {$level})",
+                default => "Matching cascade (Level {$level}) from {$sourceNode->member_code}",
+            },
         ]);
 
         $weekly->increment('matched_total', $payAmt);
@@ -568,10 +615,8 @@ class CompensationEngine
         $target = round($poolBv * $this->rankPoolPct, 2);
         $budget = min($target, max(0, $poolBv - $paidSoFar));
 
-        if ($budget <= 0) {
-            return 0.0;
-        }
-
+        // Ranks are worked out first, whether or not there is money to share: a member who has reached a rank holds
+        // it even in a cycle where the rank pool is empty.
         $ranksDesc = Rank::orderByDesc('matched_bv_threshold')->get();
         $qualifiers = collect();
 
@@ -591,15 +636,17 @@ class CompensationEngine
 
         $totalShares = $qualifiers->sum(fn ($q) => $q['rank']->share);
 
-        if ($totalShares <= 0) {
+        if ($budget <= 0 || $totalShares <= 0) {
             return 0.0;
         }
 
         $perShare = $budget / $totalShares;
         $totalPaid = 0.0;
+        // Shared out to the exact paisa, so the shares cannot add up to more than the pool.
+        $amounts = $this->shareOut($qualifiers->map(fn ($q) => $perShare * $q['rank']->share)->all(), $budget);
 
-        foreach ($qualifiers as $q) {
-            $amt = round($perShare * $q['rank']->share, 2);
+        foreach ($qualifiers as $i => $q) {
+            $amt = $amounts[$i];
 
             if ($amt <= 0) {
                 continue;

@@ -50,7 +50,8 @@ class CycleSimulator
             }
 
             foreach ($entries->where('type', 'matching') as $e) {
-                if (preg_match('/Level (\d+)\)/', (string) $e->description, $m)) {
+                // Either wording: "... (Level N) ..." or a root's last-slot payout, "Root matching (level N, ...)".
+                if (preg_match('/level (\d+)/i', (string) $e->description, $m)) {
                     $result['by_level'][(int) $m[1]] = round(($result['by_level'][(int) $m[1]] ?? 0) + (float) $e->amount, 2);
                 }
             }

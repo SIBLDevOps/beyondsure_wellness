@@ -24,13 +24,15 @@
                         <label class="form-label small fw-semibold" for="code">Code <span class="text-danger">*</span></label>
                         <input id="code" name="code" value="{{ old('code', $region->code) }}" required placeholder="e.g. GJ" @readonly($locked) class="form-control font-monospace text-uppercase @error('code') is-invalid @enderror">
                         @error('code') <div class="invalid-feedback">{{ $message }}</div> @enderror
-                        <div class="form-text">Used in the region invite link. @if ($locked) It can't change now because members have already joined. @endif</div>
+                        <div class="form-text">A short code for this region, shown next to its name and used in sign-up links. @if ($locked) It can't change now because members have already joined. @endif</div>
                     </div>
                     <div>
                         <label class="form-label small fw-semibold" for="description">Description <span class="text-secondary fw-normal">(optional)</span></label>
                         <textarea id="description" name="description" rows="2" class="form-control">{{ old('description', $region->description) }}</textarea>
                     </div>
                     <div class="form-check form-switch">
+                        {{-- An unticked box sends nothing at all, so this 0 is what tells the server "switched off". --}}
+                        <input type="hidden" name="is_active" value="0">
                         <input type="checkbox" class="form-check-input" role="switch" id="is_active" name="is_active" value="1" @checked(old('is_active', $region->is_active))>
                         <label class="form-check-label fw-semibold" for="is_active">Open for new members</label>
                         <div class="form-text mt-0">Closing a region stops new sign-ups and new orders there. Existing members and their network are not affected.</div>

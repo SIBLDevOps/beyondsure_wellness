@@ -153,6 +153,8 @@
 
                         <div class="p-3 border rounded-3 bg-light mb-4">
                             <div class="form-check form-switch mb-0">
+                                {{-- An unticked box sends nothing at all, so this 0 is what tells the server "switched off". --}}
+                                <input type="hidden" name="is_active" value="0">
                                 <input type="checkbox" name="is_active" value="1" class="form-check-input" id="is_active" @checked(old('is_active', $plan->exists || ($cloneFrom ?? null) ? $plan->is_active : true))>
                                 <label class="form-check-label fw-medium small" for="is_active">Active &amp; Available for Purchase</label>
                             </div>

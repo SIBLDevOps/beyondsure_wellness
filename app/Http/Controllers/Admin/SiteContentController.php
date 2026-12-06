@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Admin;
 use App\Http\Controllers\Controller;
 use App\Models\Setting;
 use App\Support\Site;
+use App\Support\Theme;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
@@ -55,9 +56,12 @@ class SiteContentController extends Controller
             'site_instagram_url' => ['Instagram', '', 'text'],
             'site_twitter_url' => ['Twitter / X', '', 'text'],
         ]],
-        'footer' => ['Footer', 'bi-layout-text-window-reverse', 'The text at the bottom of every public page.', [
+        'footer' => ['Footer', 'bi-layout-text-window-reverse', 'The text at the bottom of every public page. A policy link appears only once its page address is saved.', [
             'site_footer_about' => ['Short description', 'Wellness and protection plans built around everyday health — complimentary services, curated wellness products, and a rewarding partner community.', 'textarea'],
             'site_footer_text' => ['Copyright line', '© {year} BeyondSure Wellness Pvt. Ltd. All rights reserved.', 'text'],
+            'site_terms_url' => ['Terms of Service page (full web address)', '', 'text'],
+            'site_privacy_url' => ['Privacy Policy page (full web address)', '', 'text'],
+            'site_refund_url' => ['Refund Policy page (full web address)', '', 'text'],
         ]],
         'seo' => ['Search engines (Google)', 'bi-search', 'How the homepage appears in search results and browser tabs. Leave blank to use the brand name and tagline.', [
             'site_meta_title' => ['Page title', '', 'text'],
@@ -190,16 +194,16 @@ class SiteContentController extends Controller
         // The same applies to the admin panel colour. An empty box is allowed and means "back to the default".
         foreach (self::COLOUR_KEYS as $colourKey) {
             $rules[$colourKey] = ['nullable', 'string', function (string $attribute, mixed $value, \Closure $fail) {
-                $hex = \App\Support\Theme::normalize((string) $value);
+                $hex = Theme::normalize((string) $value);
                 if ($hex === null) {
                     $fail('Enter a colour like #059669 (a # followed by 3 or 6 letters or digits).');
-                } elseif (! \App\Support\Theme::isUsable($hex)) {
+                } elseif (! Theme::isUsable($hex)) {
                     $fail('That colour is too light. White text on it would be hard to read, so pick a darker one.');
                 }
             }];
         }
         $rules['site_soft_surface'] = ['nullable', 'in:0,1'];
-        foreach (['site_facebook_url', 'site_instagram_url', 'site_twitter_url'] as $urlKey) {
+        foreach (['site_facebook_url', 'site_instagram_url', 'site_twitter_url', 'site_terms_url', 'site_privacy_url', 'site_refund_url'] as $urlKey) {
             $rules[$urlKey] = ['nullable', 'url:http,https', 'max:255'];
         }
 
@@ -224,7 +228,7 @@ class SiteContentController extends Controller
 
         // Store the colour in one clean form; an empty box puts the default brand colour back.
         foreach (self::COLOUR_KEYS as $colourKey) {
-            $data[$colourKey] = \App\Support\Theme::normalize((string) ($data[$colourKey] ?? '')) ?? '';
+            $data[$colourKey] = Theme::normalize((string) ($data[$colourKey] ?? '')) ?? '';
         }
 
         foreach (array_keys(self::fields()) as $key) {

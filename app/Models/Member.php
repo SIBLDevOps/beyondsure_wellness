@@ -2,6 +2,9 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\Audited;
+use App\Models\Scopes\AdminRegionScope;
+use Illuminate\Database\Eloquent\Attributes\ScopedBy;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -10,10 +13,10 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 
-#[\Illuminate\Database\Eloquent\Attributes\ScopedBy([\App\Models\Scopes\AdminRegionScope::class])]
+#[ScopedBy([AdminRegionScope::class])]
 class Member extends Authenticatable
 {
-    use \App\Models\Concerns\Audited;
+    use Audited;
 
     /** The fields whose changes by staff are written to the audit log. */
     public function auditFields(): array
@@ -173,6 +176,14 @@ class Member extends Authenticatable
     }
 
     /** True once a payment of theirs was approved. Until then the portal only shows the plans to buy. */
+    /** The rank as shown to people: "Silver", or "No rank yet" for someone who has not reached one. */
+    public function rankLabel(): string
+    {
+        $rank = trim((string) $this->rank);
+
+        return ($rank === '' || strtolower($rank) === 'none') ? 'No rank yet' : ucfirst($rank);
+    }
+
     public function hasBought(): bool
     {
         return $this->status === 'active';

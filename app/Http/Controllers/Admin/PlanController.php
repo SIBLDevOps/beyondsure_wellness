@@ -3,10 +3,12 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
+use App\Jobs\SendBroadcastEmails;
 use App\Models\Plan;
 use App\Models\Product;
 use App\Models\Region;
 use App\Models\Setting;
+use App\Support\RichText;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
@@ -100,16 +102,21 @@ class PlanController extends Controller
     public function store(Request $request): RedirectResponse
     {
         $data = $this->validated($request);
+
+        if ($problem = $this->sellsAtALoss($request, $data)) {
+            return back()->withInput()->withErrors(['price' => $problem]);
+        }
+
         $data['slug'] = Str::slug($data['name']);
         $plan = Plan::create($data);
         $this->syncProducts($request, $plan);
 
         // Tell the region's members about it, if asked (and only when it is actually on sale).
         if ($request->boolean('notify_members') && $plan->is_active) {
-            \App\Jobs\SendBroadcastEmails::dispatch('plan', $plan->id);
+            SendBroadcastEmails::dispatch('plan', $plan->id);
         }
 
-        return redirect()->route('admin.plans.index')->with('status', 'Plan created.');
+        return redirect()->route('admin.plans.index')->with('status', 'Plan created.'.$this->costNote($plan));
     }
 
     public function edit(Plan $plan): View
@@ -144,10 +151,50 @@ class PlanController extends Controller
             return back()->withInput()->withErrors(['region_id' => 'This plan already has orders, so its region cannot be changed.']);
         }
 
+        if ($problem = $this->sellsAtALoss($request, $data)) {
+            return back()->withInput()->withErrors(['price' => $problem]);
+        }
+
         $plan->update($data);
         $this->syncProducts($request, $plan);
 
-        return redirect()->route('admin.plans.index')->with('status', 'Plan updated.');
+        return redirect()->route('admin.plans.index')->with('status', 'Plan updated.'.$this->costNote($plan));
+    }
+
+    /**
+     * A plan whose products cost the company more than the plan sells for loses money on every sale, before any income
+     * is paid. The form shows this while typing; this is the same check on the server, so it cannot be saved by mistake.
+     * Returns the message to show, or null when the plan is fine.
+     */
+    private function sellsAtALoss(Request $request, array $data): ?string
+    {
+        $qtys = collect($request->input('qty', []))->map(fn ($qty) => (int) $qty)->filter(fn (int $qty) => $qty > 0);
+        $costs = Product::whereIn('id', $qtys->keys())->pluck('cost_price', 'id');
+        $cost = (float) $qtys->sum(fn (int $qty, $productId) => $qty * (float) ($costs[$productId] ?? 0));
+        $price = (float) $data['price'];
+
+        if ($cost <= $price) {
+            return null;
+        }
+
+        return 'The products in this plan cost ₹'.number_format($cost, 2).', which is more than the plan price of ₹'.number_format($price, 2)
+            .'. Raise the price or reduce the products, so the plan is not sold at a loss.';
+    }
+
+    /** Added to the "saved" message when the products cost more than the cost share set in Settings. The plan is still saved. */
+    private function costNote(Plan $plan): string
+    {
+        $plan->load('products');
+        $costPct = (float) Setting::get('split_cost_pct', 40);
+        $limit = (float) $plan->price * $costPct / 100;
+        $cost = $plan->costForQty();
+
+        if ($cost <= $limit) {
+            return '';
+        }
+
+        return ' Please check it: its products cost ₹'.number_format($cost, 2).', above the '.rtrim(rtrim(number_format($costPct, 2), '0'), '.')
+            .'% product cost limit for this price (₹'.number_format($limit, 2).').';
     }
 
     private function syncProducts(Request $request, Plan $plan): void
@@ -169,7 +216,7 @@ class PlanController extends Controller
         $data = $request->validate([
             'region_id' => ['required', 'exists:regions,id'],
             'name' => ['required', 'string', 'max:255'],
-            'description' => ['nullable', 'string', 'max:100000', \App\Support\RichText::maxText(2000)],
+            'description' => ['nullable', 'string', 'max:100000', RichText::maxText(2000)],
             'price' => ['required', 'numeric', 'min:0'],
             'bv' => ['required', 'numeric', 'min:0'],
         ], [
@@ -183,11 +230,11 @@ class PlanController extends Controller
             'bv.min' => 'Business Volume (BV) cannot be negative.',
         ]);
 
-        $data['description'] = \App\Support\RichText::clean($data['description'] ?? '') ?: null;
+        $data['description'] = RichText::clean($data['description'] ?? '') ?: null;
         $data['is_active'] = $request->boolean('is_active', true);
 
         // A region-restricted sub-admin can only work inside the regions they were given.
-        abort_unless(\App\Models\Region::whereKey($data['region_id'])->exists(), 403, 'You do not have access to that region.');
+        abort_unless(Region::whereKey($data['region_id'])->exists(), 403, 'You do not have access to that region.');
 
         return $data;
     }

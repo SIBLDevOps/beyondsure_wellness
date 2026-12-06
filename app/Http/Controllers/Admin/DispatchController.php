@@ -25,15 +25,23 @@ class DispatchController extends Controller
     public function store(Request $request): RedirectResponse
     {
         $data = $request->validate([
-            'scheduled_for' => ['required', 'date'],
+            'scheduled_for' => ['required', 'date', 'after_or_equal:today'],
         ], [
             'scheduled_for.required' => 'Scheduled payout date is required.',
             'scheduled_for.date' => 'Scheduled payout date must be a valid date.',
+            'scheduled_for.after_or_equal' => 'Scheduled payout date cannot be in the past.',
         ]);
+
+        // A batch is made from the approved withdrawals that are waiting; with none there is nothing to pay out.
+        $available = $this->dispatch->availableWithdrawals();
+
+        if ($available->isEmpty()) {
+            return back()->withInput()->withErrors(['scheduled_for' => 'There are no approved withdrawals waiting to be paid, so there is nothing to put in a batch. Approve a withdrawal first.']);
+        }
 
         $batch = $this->dispatch->createBatch($data['scheduled_for'], Auth::user());
 
-        foreach ($this->dispatch->availableWithdrawals() as $withdrawal) {
+        foreach ($available as $withdrawal) {
             $this->dispatch->addItem($batch, $withdrawal);
         }
 

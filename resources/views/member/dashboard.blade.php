@@ -83,8 +83,8 @@
                                 <span class="badge rounded-pill {{ $member->status === 'active' ? 'bg-success text-white' : 'bg-secondary-subtle text-secondary' }} text-capitalize">
                                     {{ $member->status }}
                                 </span>
-                                <span class="badge rounded-pill bg-warning-subtle text-warning-emphasis border border-warning-subtle text-capitalize">
-                                    <i class="bi bi-award-fill me-1"></i>{{ $member->rank }} Rank
+                                <span class="badge rounded-pill bg-warning-subtle text-warning-emphasis border border-warning-subtle">
+                                    <i class="bi bi-award-fill me-1"></i>{{ $member->rankLabel() }}
                                 </span>
                             </div>
                             <div class="text-secondary small mt-1">
@@ -219,7 +219,7 @@
                         <a href="{{ route('member.levels.index') }}" class="small link-secondary text-decoration-none">Levels &rarr;</a>
                     </div>
                     <div class="text-secondary small">Current Rank</div>
-                    <div class="fs-5 fw-bold text-capitalize">{{ $member->rank }}</div>
+                    <div class="fs-5 fw-bold">{{ $member->rankLabel() }}</div>
                     <div class="text-body-tertiary" style="font-size: .72rem;">{{ $member->hasBankDetails() ? 'Bank KYC verified' : 'Bank KYC pending' }}</div>
                 </div>
             </div>
@@ -469,7 +469,7 @@
                                     </td>
                                     <td class="text-secondary text-truncate" style="max-width: 200px;">{{ $entry->description }}</td>
                                     <td class="text-end pe-3 fw-semibold {{ $entry->amount < 0 ? 'text-danger' : 'text-success' }}">
-                                        {{ $entry->amount >= 0 ? '+' : '' }}₹{{ number_format($entry->amount, 2) }}
+                                        {{ $entry->amount >= 0 ? '+' : '−' }}₹{{ number_format(abs($entry->amount), 2) }}
                                     </td>
                                 </tr>
                             @empty
@@ -523,10 +523,14 @@
                                         </span>
                                     </td>
                                     <td class="text-end pe-3">
-                                        @if ($order->status === 'pending_payment')
+                                        @if ($order->status === 'pending_payment' && $order->payment?->status === 'pending')
+                                            <span class="text-body-tertiary">Under review</span>
+                                        @elseif ($order->status === 'pending_payment')
                                             <a href="{{ route('member.orders.pay', $order) }}" class="btn btn-sm btn-success py-0 px-2">Pay</a>
+                                        @elseif (in_array($order->status, ['paid', 'settled'], true))
+                                            <a href="{{ route('member.orders.invoice', $order) }}" target="_blank" rel="noopener" class="link-success text-decoration-none">Invoice</a>
                                         @else
-                                            <span class="text-body-tertiary">{{ $order->created_at->format('d M') }}</span>
+                                            <span class="text-body-tertiary">&mdash;</span>
                                         @endif
                                     </td>
                                 </tr>

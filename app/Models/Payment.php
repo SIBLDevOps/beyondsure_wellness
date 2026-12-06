@@ -2,13 +2,16 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\Audited;
+use App\Models\Scopes\AdminRegionScope;
+use Illuminate\Database\Eloquent\Attributes\ScopedBy;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
-#[\Illuminate\Database\Eloquent\Attributes\ScopedBy([\App\Models\Scopes\AdminRegionScope::class])]
+#[ScopedBy([AdminRegionScope::class])]
 class Payment extends Model
 {
-    use \App\Models\Concerns\Audited;
+    use Audited;
 
     /** The fields whose changes by staff are written to the audit log. */
     public function auditFields(): array
@@ -16,7 +19,15 @@ class Payment extends Model
         return ['status', 'method'];
     }
 
+    /** How a payment was made, as shown to people. */
+    public const METHODS = ['upi' => 'UPI', 'bank_transfer' => 'Bank transfer', 'cash' => 'Cash', 'razorpay' => 'Online (Razorpay)'];
+
     protected $fillable = ['order_id', 'method', 'reference', 'status', 'verified_by', 'verified_at', 'paid_at'];
+
+    public function methodLabel(): string
+    {
+        return self::METHODS[$this->method] ?? ucfirst(str_replace('_', ' ', (string) $this->method));
+    }
 
     protected function casts(): array
     {

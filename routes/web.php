@@ -1,35 +1,50 @@
 <?php
 
+use App\Http\Controllers\Admin\AccountController;
+use App\Http\Controllers\Admin\ActivationController;
 use App\Http\Controllers\Admin\AdminAuthController;
+use App\Http\Controllers\Admin\AdminOtpChallengeController;
+use App\Http\Controllers\Admin\AnnouncementController;
+use App\Http\Controllers\Admin\AuditLogController;
 use App\Http\Controllers\Admin\CategoryController as AdminCategoryController;
 use App\Http\Controllers\Admin\CycleController;
+use App\Http\Controllers\Admin\CycleSimulationController;
 use App\Http\Controllers\Admin\DashboardController;
 use App\Http\Controllers\Admin\DispatchController;
+use App\Http\Controllers\Admin\GuideController;
 use App\Http\Controllers\Admin\MemberController as AdminMemberController;
 use App\Http\Controllers\Admin\MessageController as AdminMessageController;
 use App\Http\Controllers\Admin\OrderController as AdminOrderController;
 use App\Http\Controllers\Admin\PaymentController as AdminPaymentController;
 use App\Http\Controllers\Admin\PlanController as AdminPlanController;
 use App\Http\Controllers\Admin\ProductController as AdminProductController;
+use App\Http\Controllers\Admin\ProductImportController;
+use App\Http\Controllers\Admin\RefundController;
+use App\Http\Controllers\Admin\RegionController;
 use App\Http\Controllers\Admin\ReportController;
 use App\Http\Controllers\Admin\SettingsController;
-use App\Http\Controllers\Admin\GuideController;
-use App\Http\Controllers\Admin\RegionController;
-use App\Http\Controllers\Admin\TeamController;
 use App\Http\Controllers\Admin\SiteContentController;
+use App\Http\Controllers\Admin\TeamController;
 use App\Http\Controllers\Admin\TestimonialController as AdminTestimonialController;
+use App\Http\Controllers\Admin\TwoFactorChallengeController;
+use App\Http\Controllers\Admin\TwoFactorController;
 use App\Http\Controllers\Admin\WithdrawalController as AdminWithdrawalController;
 use App\Http\Controllers\Auth\LoginController;
 use App\Http\Controllers\Auth\RegisterController;
 use App\Http\Controllers\BuyController;
 use App\Http\Controllers\ContactController;
+use App\Http\Controllers\CreditNoteController;
+use App\Http\Controllers\EmailPreferenceController;
 use App\Http\Controllers\HomeController;
+use App\Http\Controllers\InvoiceController;
 use App\Http\Controllers\Member\DownlineController;
+use App\Http\Controllers\Member\InviteController;
 use App\Http\Controllers\Member\OrderController as MemberOrderController;
 use App\Http\Controllers\Member\PlanController as MemberPlanController;
 use App\Http\Controllers\Member\ReportController as MemberReportController;
 use App\Http\Controllers\Member\WalletController;
 use App\Http\Controllers\MemberDashboardController;
+use App\Http\Middleware\AuditAdminActions;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/', [HomeController::class, 'index'])->name('home');
@@ -37,8 +52,8 @@ Route::post('/contact', [ContactController::class, 'store'])->name('contact.stor
 Route::get('/buy/{plan}', [BuyController::class, 'start'])->name('buy.start');
 
 // Links inside emails. Both are signed, so they only work for the exact link that was sent (and the invoice one expires).
-Route::get('/invoice/{order}/shared', [\App\Http\Controllers\InvoiceController::class, 'shared'])->whereNumber('order')->middleware('signed')->name('invoice.shared');
-Route::get('/email/unsubscribe/{member}', [\App\Http\Controllers\EmailPreferenceController::class, 'unsubscribe'])->middleware('signed')->name('email.unsubscribe');
+Route::get('/invoice/{order}/shared', [InvoiceController::class, 'shared'])->whereNumber('order')->middleware('signed')->name('invoice.shared');
+Route::get('/email/unsubscribe/{member}', [EmailPreferenceController::class, 'unsubscribe'])->middleware('signed')->name('email.unsubscribe');
 
 Route::middleware('guest:member')->group(function () {
     Route::get('/register', [RegisterController::class, 'create'])->name('register');
@@ -62,9 +77,9 @@ Route::middleware('auth:member')->group(function () {
 
     Route::get('/orders', [MemberOrderController::class, 'index'])->name('member.orders.index');
     Route::get('/orders/{order}/pay', [MemberOrderController::class, 'pay'])->name('member.orders.pay');
-    Route::get('/orders/{order}/invoice', [\App\Http\Controllers\InvoiceController::class, 'member'])->name('member.orders.invoice');
-    Route::get('/orders/{order}/credit-note', [\App\Http\Controllers\CreditNoteController::class, 'member'])->name('member.orders.credit-note');
-    Route::post('/orders/{order}/invoice/email', [\App\Http\Controllers\InvoiceController::class, 'email'])->middleware('throttle:invoice-email')->name('member.orders.invoice.email');
+    Route::get('/orders/{order}/invoice', [InvoiceController::class, 'member'])->name('member.orders.invoice');
+    Route::get('/orders/{order}/credit-note', [CreditNoteController::class, 'member'])->name('member.orders.credit-note');
+    Route::post('/orders/{order}/invoice/email', [InvoiceController::class, 'email'])->middleware('throttle:invoice-email')->name('member.orders.invoice.email');
     Route::post('/orders/{order}/pay', [MemberOrderController::class, 'submitPayment'])->name('member.orders.submit-payment');
     Route::post('/orders/{order}/razorpay-order', [MemberOrderController::class, 'razorpayOrder'])->name('member.orders.razorpay-order');
     Route::post('/orders/{order}/razorpay-callback', [MemberOrderController::class, 'razorpayCallback'])->name('member.orders.razorpay-callback');
@@ -72,7 +87,7 @@ Route::middleware('auth:member')->group(function () {
     // Everything below opens only after the member's first payment is approved.
     Route::middleware('member.bought')->group(function () {
         Route::get('/dashboard', [MemberDashboardController::class, 'index'])->name('member.dashboard');
-        Route::post('/invite', [\App\Http\Controllers\Member\InviteController::class, 'send'])->middleware('throttle:member-invite')->name('member.invite.send');
+        Route::post('/invite', [InviteController::class, 'send'])->middleware('throttle:member-invite')->name('member.invite.send');
 
         Route::get('/wallet', [WalletController::class, 'index'])->name('member.wallet.index');
         Route::post('/wallet/withdraw', [WalletController::class, 'requestWithdrawal'])->name('member.wallet.request');
@@ -91,28 +106,28 @@ Route::prefix('admin')->name('admin.')->group(function () {
         Route::get('/login', [AdminAuthController::class, 'create'])->name('login');
         Route::post('/login', [AdminAuthController::class, 'store'])->name('login.submit')->middleware('throttle:admin-login');
         // The code texted to the staff member's mobile, after the right email and password (when switched on).
-        Route::get('/otp-challenge', [\App\Http\Controllers\Admin\AdminOtpChallengeController::class, 'create'])->name('otp.challenge');
-        Route::post('/otp-challenge', [\App\Http\Controllers\Admin\AdminOtpChallengeController::class, 'store'])->middleware('throttle:admin-otp')->name('otp.verify');
-        Route::post('/otp-challenge/resend', [\App\Http\Controllers\Admin\AdminOtpChallengeController::class, 'resend'])->middleware('throttle:admin-otp')->name('otp.resend');
+        Route::get('/otp-challenge', [AdminOtpChallengeController::class, 'create'])->name('otp.challenge');
+        Route::post('/otp-challenge', [AdminOtpChallengeController::class, 'store'])->middleware('throttle:admin-otp')->name('otp.verify');
+        Route::post('/otp-challenge/resend', [AdminOtpChallengeController::class, 'resend'])->middleware('throttle:admin-otp')->name('otp.resend');
 
         // The second step of signing in, for staff who switched on two-factor sign-in.
-        Route::get('/two-factor-challenge', [\App\Http\Controllers\Admin\TwoFactorChallengeController::class, 'create'])->name('two-factor.challenge');
-        Route::post('/two-factor-challenge', [\App\Http\Controllers\Admin\TwoFactorChallengeController::class, 'store'])->middleware('throttle:two-factor')->name('two-factor.verify');
+        Route::get('/two-factor-challenge', [TwoFactorChallengeController::class, 'create'])->name('two-factor.challenge');
+        Route::post('/two-factor-challenge', [TwoFactorChallengeController::class, 'store'])->middleware('throttle:two-factor')->name('two-factor.verify');
     });
 
-    Route::middleware(['auth:web', 'admin', \App\Http\Middleware\AuditAdminActions::class])->group(function () {
-        Route::get('cycles/simulate', [\App\Http\Controllers\Admin\CycleSimulationController::class, 'show'])->name('cycles.simulate');
-        Route::post('cycles/simulate', [\App\Http\Controllers\Admin\CycleSimulationController::class, 'run'])->name('cycles.simulate.run');
-        Route::get('refunds', [\App\Http\Controllers\Admin\RefundController::class, 'index'])->name('refunds.index');
-        Route::get('audit-log',[\App\Http\Controllers\Admin\AuditLogController::class, 'index'])->name('audit-log.index');
-        Route::get('audit-log/download', [\App\Http\Controllers\Admin\AuditLogController::class, 'csv'])->name('audit-log.csv');
-        Route::get('account/two-factor', [\App\Http\Controllers\Admin\TwoFactorController::class, 'show'])->name('account.two-factor');
-        Route::post('account/two-factor', [\App\Http\Controllers\Admin\TwoFactorController::class, 'enable'])->name('account.two-factor.enable');
-        Route::post('account/two-factor/confirm', [\App\Http\Controllers\Admin\TwoFactorController::class, 'confirm'])->name('account.two-factor.confirm');
-        Route::delete('account/two-factor', [\App\Http\Controllers\Admin\TwoFactorController::class, 'disable'])->name('account.two-factor.disable');
+    Route::middleware(['auth:web', 'admin', AuditAdminActions::class])->group(function () {
+        Route::get('cycles/simulate', [CycleSimulationController::class, 'show'])->name('cycles.simulate');
+        Route::post('cycles/simulate', [CycleSimulationController::class, 'run'])->name('cycles.simulate.run');
+        Route::get('refunds', [RefundController::class, 'index'])->name('refunds.index');
+        Route::get('audit-log', [AuditLogController::class, 'index'])->name('audit-log.index');
+        Route::get('audit-log/download', [AuditLogController::class, 'csv'])->name('audit-log.csv');
+        Route::get('account/two-factor', [TwoFactorController::class, 'show'])->name('account.two-factor');
+        Route::post('account/two-factor', [TwoFactorController::class, 'enable'])->name('account.two-factor.enable');
+        Route::post('account/two-factor/confirm', [TwoFactorController::class, 'confirm'])->name('account.two-factor.confirm');
+        Route::delete('account/two-factor', [TwoFactorController::class, 'disable'])->name('account.two-factor.disable');
         Route::put('team/{user}/two-factor-reset', [TeamController::class, 'resetTwoFactor'])->name('team.two-factor-reset');
-        Route::get('orders/{order}/credit-note', [\App\Http\Controllers\CreditNoteController::class, 'admin'])->name('orders.credit-note');
-        Route::post('orders/{order}/credit-note', [\App\Http\Controllers\CreditNoteController::class, 'store'])->name('orders.credit-note.store');
+        Route::get('orders/{order}/credit-note', [CreditNoteController::class, 'admin'])->name('orders.credit-note');
+        Route::post('orders/{order}/credit-note', [CreditNoteController::class, 'store'])->name('orders.credit-note.store');
         Route::get('reports/gst', [ReportController::class, 'gst'])->name('reports.gst');
         Route::get('reports/gst/csv', [ReportController::class, 'gstCsv'])->name('reports.gst.csv');
 
@@ -123,6 +138,11 @@ Route::prefix('admin')->name('admin.')->group(function () {
             ->parameters(['categories' => 'category']);
         Route::delete('categories/{category}', [AdminCategoryController::class, 'destroy'])->name('categories.destroy');
 
+        // Bulk upload from Excel. Declared before the resource so "import" is never read as a product id.
+        Route::get('products/import', [ProductImportController::class, 'create'])->name('products.import');
+        Route::post('products/import', [ProductImportController::class, 'store'])->name('products.import.store');
+        Route::get('products/import/template', [ProductImportController::class, 'template'])->name('products.import.template');
+        Route::get('products/import/sample', [ProductImportController::class, 'sample'])->name('products.import.sample');
         Route::resource('products', AdminProductController::class)->except('show')
             ->parameters(['products' => 'product']);
 
@@ -133,16 +153,16 @@ Route::prefix('admin')->name('admin.')->group(function () {
         Route::get('messages', [AdminMessageController::class, 'index'])->name('messages.index');
         Route::put('messages/{message}/read', [AdminMessageController::class, 'markRead'])->name('messages.read');
 
-        Route::get('activation', [\App\Http\Controllers\Admin\ActivationController::class, 'index'])->name('activation.index');
+        Route::get('activation', [ActivationController::class, 'index'])->name('activation.index');
         Route::get('members', [AdminMemberController::class, 'index'])->name('members.index');
         Route::get('members/{member}', [AdminMemberController::class, 'show'])->name('members.show');
         Route::get('members/{member}/network', [AdminMemberController::class, 'network'])->name('members.network');
         Route::get('members/{member}/levels', [AdminMemberController::class, 'levels'])->name('members.levels');
 
-        Route::get('announcements', [\App\Http\Controllers\Admin\AnnouncementController::class, 'index'])->name('announcements.index');
-        Route::post('announcements', [\App\Http\Controllers\Admin\AnnouncementController::class, 'store'])->name('announcements.store');
+        Route::get('announcements', [AnnouncementController::class, 'index'])->name('announcements.index');
+        Route::post('announcements', [AnnouncementController::class, 'store'])->name('announcements.store');
         Route::get('orders', [AdminOrderController::class, 'index'])->name('orders.index');
-        Route::get('orders/{order}/invoice', [\App\Http\Controllers\InvoiceController::class, 'admin'])->name('orders.invoice');
+        Route::get('orders/{order}/invoice', [InvoiceController::class, 'admin'])->name('orders.invoice');
         Route::delete('orders/{order}', [AdminOrderController::class, 'cancel'])->name('orders.cancel');
 
         Route::get('payments', [AdminPaymentController::class, 'index'])->name('payments.index');
@@ -170,9 +190,9 @@ Route::prefix('admin')->name('admin.')->group(function () {
         Route::put('settings', [SettingsController::class, 'update'])->name('settings.update');
         Route::put('settings/ranks', [SettingsController::class, 'updateRanks'])->name('settings.ranks');
 
-        Route::get('account/password', [\App\Http\Controllers\Admin\AccountController::class, 'edit'])->name('account.password');
-        Route::put('account/password', [\App\Http\Controllers\Admin\AccountController::class, 'update'])->name('account.password.update');
-        Route::put('account/mobile', [\App\Http\Controllers\Admin\AccountController::class, 'mobile'])->name('account.mobile');
+        Route::get('account/password', [AccountController::class, 'edit'])->name('account.password');
+        Route::put('account/password', [AccountController::class, 'update'])->name('account.password.update');
+        Route::put('account/mobile', [AccountController::class, 'mobile'])->name('account.mobile');
 
         Route::get('guide', [GuideController::class, 'index'])->name('guide.index');
 
@@ -180,7 +200,7 @@ Route::prefix('admin')->name('admin.')->group(function () {
         Route::resource('regions', RegionController::class)->except('show', 'destroy')
             ->parameters(['regions' => 'region']);
 
-        Route::put('team/{user}/password',[TeamController::class, 'resetPassword'])->name('team.password');
+        Route::put('team/{user}/password', [TeamController::class, 'resetPassword'])->name('team.password');
         Route::resource('team', TeamController::class)->except('show')->parameters(['team' => 'user']);
 
         Route::get('site-content', [SiteContentController::class, 'edit'])->name('site-content.edit');

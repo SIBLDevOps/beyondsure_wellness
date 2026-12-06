@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Models\OtpVerification;
+use App\Support\Site;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
@@ -33,9 +34,10 @@ class OtpService
             ->first();
 
         if ($recent && $recent->created_at->diffInSeconds(now()) < self::RESEND_COOLDOWN_SECONDS) {
-            $wait = self::RESEND_COOLDOWN_SECONDS - $recent->created_at->diffInSeconds(now());
+            // Whole seconds: the difference comes back as a fraction, which must never reach the screen.
+            $wait = max(1, (int) ceil(self::RESEND_COOLDOWN_SECONDS - $recent->created_at->diffInSeconds(now())));
 
-            return ['throttled' => true, 'retry_after' => $wait];
+            return ['throttled' => true, 'retry_after' => $wait, 'retry_in' => self::waitLabel($wait)];
         }
 
         // Hourly cap per number: stops someone from flooding a victim with codes (and from buying themselves
@@ -44,7 +46,9 @@ class OtpService
         if ($window->count() >= self::MAX_PER_HOUR) {
             $oldest = (clone $window)->oldest('id')->first();
 
-            return ['throttled' => true, 'retry_after' => max(1, (int) now()->diffInSeconds($oldest->created_at->copy()->addHour()))];
+            $wait = max(1, (int) ceil(now()->diffInSeconds($oldest->created_at->copy()->addHour())));
+
+            return ['throttled' => true, 'retry_after' => $wait, 'retry_in' => self::waitLabel($wait)];
         }
 
         $code = (string) random_int(10 ** (self::LENGTH - 1), (10 ** self::LENGTH) - 1);
@@ -111,11 +115,10 @@ class OtpService
         try {
             $response = Http::timeout((int) ($sms['timeout'] ?? 8))->acceptJson()->asJson()->withToken((string) $sms['token'])->post((string) $sms['url'], [
                 'template_slug' => $sms['template_slug'],
-                'mobile'        => $mobile,
-                'values'        => [$person, $code, $person ?: \App\Support\Site::name()],
+                'mobile' => $mobile,
+                'values' => [$person, $code, trim((string) ($sms['brand'] ?? '')) ?: Site::name()],
             ]);
-            //$sms['brand']
-            Log::info($response);
+
             if ($response->successful()) {
                 Log::info("OTP SMS handed to the SMS API for {$masked}.");
             } else {
@@ -126,6 +129,7 @@ class OtpService
             Log::warning("OTP SMS could not reach the SMS API for {$masked}: ".get_class($e));
         }
     }
+
     /**
      * Whether the code is shown on screen and logged instead of (or until) being sent by SMS. True on a local, test or
      * UAT / staging server (APP_ENV local, testing, uat, staging), or when the explicit switch OTP_SHOW_ON_SCREEN is on
@@ -135,6 +139,18 @@ class OtpService
     private function developerMode(): bool
     {
         return app()->environment('local', 'testing', 'uat', 'staging') || (bool) config('otp.show_on_screen');
+    }
+
+    /** A wait in words a person can read: "45 seconds" under a minute, otherwise whole minutes ("12 minutes"). */
+    public static function waitLabel(int $seconds): string
+    {
+        if ($seconds < 60) {
+            return $seconds.' '.($seconds === 1 ? 'second' : 'seconds');
+        }
+
+        $minutes = (int) ceil($seconds / 60);
+
+        return $minutes.' '.($minutes === 1 ? 'minute' : 'minutes');
     }
 
     public function verify(string $identifier, string $purpose, string $code): array

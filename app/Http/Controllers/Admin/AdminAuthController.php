@@ -4,6 +4,8 @@ namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Models\AuditLog;
+use App\Models\User;
+use App\Services\OtpService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -33,7 +35,7 @@ class AdminAuthController extends Controller
 
         if (! $user || ! $provider->validateCredentials($user, ['password' => $credentials['password']])) {
             // If the email belongs to a real account, the line says whose (a wrong password on a known account matters more).
-            AuditLog::record('admin.login.failed', $credentials['email'], 'POST', '/admin/login', [], $user instanceof \App\Models\User ? $user : null, $request->ip(), null, 'failed');
+            AuditLog::record('admin.login.failed', $credentials['email'], 'POST', '/admin/login', [], $user instanceof User ? $user : null, $request->ip(), null, 'failed');
 
             return back()->withErrors(['email' => 'Invalid credentials.']);
         }
@@ -46,14 +48,14 @@ class AdminAuthController extends Controller
 
         // Signing in with a code texted to the staff member's mobile (when switched on and they have a mobile saved).
         if (config('otp.admin.enabled') && $user->phone) {
-            $result = app(\App\Services\OtpService::class)->issue($user->phone, 'admin_login', $user->name);
+            $result = app(OtpService::class)->issue($user->phone, 'admin_login', $user->name);
             $request->session()->regenerate();
             $request->session()->put('admin_otp', ['user_id' => $user->id, 'at' => now()->timestamp]);
 
             $redirect = redirect()->route('admin.otp.challenge');
 
             return $result['throttled']
-                ? $redirect->withErrors(['otp' => "A code was sent a moment ago. Use it, or ask for a new one in {$result['retry_after']}s."])
+                ? $redirect->withErrors(['otp' => "A code was sent a moment ago. Use it, or ask for a new one in {$result['retry_in']}."])
                 : $redirect->with('debug_code', $result['debug_code']);
         }
 
@@ -84,7 +86,15 @@ class AdminAuthController extends Controller
         }
 
         Auth::guard('web')->logout();
-        $request->session()->invalidate();
+
+        // Someone signed in to the member portal in the same browser stays signed in there: only the admin side ends.
+        if (Auth::guard('member')->check()) {
+            $request->session()->forget(['admin_otp', 'two_factor']);
+            $request->session()->regenerate();
+        } else {
+            $request->session()->invalidate();
+        }
+
         $request->session()->regenerateToken();
 
         return redirect()->route('admin.login');

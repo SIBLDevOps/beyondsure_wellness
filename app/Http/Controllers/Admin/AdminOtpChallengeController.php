@@ -88,7 +88,7 @@ class AdminOtpChallengeController extends Controller
         $result = $this->otp->issue($user->phone, 'admin_login', $user->name);
 
         if ($result['throttled']) {
-            return back()->withErrors(['otp' => "Please wait {$result['retry_after']}s before asking for another code."]);
+            return back()->withErrors(['otp' => "Please wait {$result['retry_in']} before asking for another code."]);
         }
 
         return redirect()->route('admin.otp.challenge')->with('debug_code', $result['debug_code'])->with('status', 'A new code was sent.');

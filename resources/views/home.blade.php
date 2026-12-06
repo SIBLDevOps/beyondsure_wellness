@@ -220,6 +220,11 @@
                         <p class="text-xs text-ink-500 mt-1 min-h-[32px]">{{ \App\Support\RichText::snippet($plan->description, 140) }}</p>
                         <div class="mt-4">
                             <span class="text-3xl font-bold text-ink-900">₹{{ number_format($plan->price, 0) }}</span>
+                            {{-- The same total the visitor is shown at sign-up and checkout, so the price never seems to change. --}}
+                            @if ($plan->gstAmount() > 0)
+                                <span class="text-sm text-ink-500">+ GST</span>
+                                <div class="text-xs text-ink-500 mt-1">₹{{ number_format($plan->totalPayable(), 0) }} incl. ₹{{ number_format($plan->gstAmount(), 0) }} GST</div>
+                            @endif
                         </div>
                         <ul class="mt-4 space-y-2 text-sm text-ink-600 flex-1">
                             @foreach ($plan->products as $product)

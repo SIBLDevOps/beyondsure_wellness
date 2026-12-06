@@ -10,7 +10,10 @@ use App\Models\Order;
 use App\Models\Payment;
 use App\Models\Plan;
 use App\Models\Product;
+use App\Models\Setting;
 use App\Models\Withdrawal;
+use App\Services\RazorpayService;
+use App\Support\CompensationSettings;
 use Illuminate\View\View;
 
 class DashboardController extends Controller
@@ -35,6 +38,13 @@ class DashboardController extends Controller
                 'plans' => Plan::count(),
                 'members' => Member::count(),
                 'productsWithoutGst' => Product::whereNull('gst_pct')->count(),
+                // Income is not posted, and a cycle cannot run, until every compensation setting has been saved.
+                'compensationReady' => CompensationSettings::problems() === [],
+                // Members can only pay once they are told where to send money (or online checkout is switched on).
+                'paymentReady' => app(RazorpayService::class)->isConfigured()
+                    || collect(array_keys(SiteContentController::paymentFields()))
+                        ->reject(fn (string $key) => $key === 'pay_note')
+                        ->contains(fn (string $key) => filled(Setting::get($key))),
             ],
 
             'recentOrders' => Order::with('member', 'plan')->latest()->limit(6)->get(),

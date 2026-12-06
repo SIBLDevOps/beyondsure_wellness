@@ -185,6 +185,8 @@
                 <section class="card border pf-card">
                     <div class="card-body pt-3">
                         <div class="form-check form-switch mb-0">
+                            {{-- An unticked box sends nothing at all, so this 0 is what tells the server "switched off". --}}
+                            <input type="hidden" name="is_active" value="0">
                             <input type="checkbox" name="is_active" value="1" class="form-check-input" role="switch" id="is_active" @checked(old('is_active', $product->exists ? $product->is_active : true))>
                             <label class="form-check-label fw-semibold" for="is_active">Active</label>
                             <div class="pf-hint mt-0">Inactive products can't be added to new plans.</div>

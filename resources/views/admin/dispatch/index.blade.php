@@ -23,7 +23,7 @@
                     <label class="form-label small fw-medium text-secondary mb-1">Scheduled Payout Date <span class="text-danger">*</span></label>
                     <div class="input-group input-group-sm">
                         <span class="input-group-text bg-light"><i class="bi bi-calendar-date text-muted"></i></span>
-                        <input type="date" name="scheduled_for" value="{{ old('scheduled_for', now()->format('Y-m-d')) }}" required
+                        <input type="date" name="scheduled_for" value="{{ old('scheduled_for', now()->format('Y-m-d')) }}" min="{{ now()->format('Y-m-d') }}" required
                             class="form-control @error('scheduled_for') is-invalid @enderror">
                     </div>
                     @error('scheduled_for') <div class="text-danger small mt-1" style="font-size: .75rem;">{{ $message }}</div> @enderror

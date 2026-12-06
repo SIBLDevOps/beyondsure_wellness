@@ -5,6 +5,8 @@ namespace App\Http\Controllers\Admin;
 use App\Http\Controllers\Controller;
 use App\Models\Order;
 use App\Models\Region;
+use App\Services\MemberMailer;
+use App\Services\MemberService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
@@ -33,7 +35,7 @@ class RegionController extends Controller
      * Starts the region: creates the member at the top of its tree. This is the only way a root comes to exist, so a
      * stranger can never take the seat that earns on every match in the region.
      */
-    public function root(Request $request, Region $region, \App\Services\MemberService $members): RedirectResponse
+    public function root(Request $request, Region $region, MemberService $members): RedirectResponse
     {
         if ($request->filled('phone')) {
             $request->merge(['phone' => trim((string) $request->input('phone'))]);
@@ -60,7 +62,7 @@ class RegionController extends Controller
         }
 
         // They are told by email if the admin gave an address; otherwise the admin tells them.
-        app(\App\Services\MemberMailer::class)->welcome($root);
+        app(MemberMailer::class)->welcome($root);
 
         return back()->with('status', "{$root->name} is now the root of the {$region->name} region. They sign in with their mobile number (OTP), choose a plan and activate. Everyone else joins through member invite links.");
     }
@@ -76,7 +78,7 @@ class RegionController extends Controller
         $data['sort_order'] = (int) Region::max('sort_order') + 1;
         Region::create($data);
 
-        return redirect()->route('admin.regions.index')->with('status', 'Region created. Add plans for it, then share its invite link.');
+        return redirect()->route('admin.regions.index')->with('status', 'Region created. Add plans for it, then create its root member to open it for sign-ups.');
     }
 
     public function edit(Region $region): View

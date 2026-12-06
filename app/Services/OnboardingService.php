@@ -55,7 +55,7 @@ class OnboardingService
             ],
             [
                 'key' => 'income', 'title' => 'Earn your first income', 'done' => $earned,
-                'text' => 'Income is posted when a cycle is approved. Self and sponsor income come first.',
+                'text' => 'Self and sponsor income are paid when a payment is approved; matching and rank income when a cycle is approved.',
                 'route' => 'member.wallet.index', 'cta' => 'View wallet',
                 'admin' => 'No income yet. It appears after a cycle that includes their paid orders is approved.',
             ],

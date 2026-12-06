@@ -261,7 +261,11 @@
 
                                 <div class="small text-secondary mb-3 p-2.5 bg-white rounded-2 border">
                                     <ol class="mb-0 ps-3">
-                                        <li class="mb-1">Transfer ₹{{ number_format($order->amount, 0) }} to the account above or via UPI.</li>
+                                        @if ($payDetails)
+                                            <li class="mb-1">Transfer ₹{{ number_format($order->amount, 0) }} to the account above or via UPI.</li>
+                                        @else
+                                            <li class="mb-1">Transfer ₹{{ number_format($order->amount, 0) }} to the account or UPI ID we share with you.</li>
+                                        @endif
                                         <li class="mb-1">Locate the <strong>12-digit UTR / Reference ID</strong> on your transaction receipt.</li>
                                         <li>Select your payment mode and paste the reference number below to submit for verification.</li>
                                     </ol>

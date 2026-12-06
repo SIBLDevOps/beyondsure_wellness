@@ -130,7 +130,7 @@
                         <tbody>
                             @forelse ($trend as $row)
                                 <tr>
-                                    <td class="ps-3 fw-medium">{{ $row->month }}</td>
+                                    <td class="ps-3 fw-medium">{{ \Illuminate\Support\Carbon::createFromFormat('!Y-m', $row->month)->format('M Y') }}</td>
                                     <td>
                                         <div class="progress" style="height:.5rem;">
                                             <div class="progress-bar bg-success" style="width: {{ max(4, $row->total / $maxTrend * 100) }}%"></div>

@@ -60,7 +60,7 @@
                             </td>
                             <td class="text-capitalize">
                                 <span class="badge bg-light text-dark border">
-                                    {{ str_replace('_', ' ', $payment->method) }}
+                                    {{ $payment->methodLabel() }}
                                 </span>
                                 @if ($payment->method === 'razorpay')
                                     <span class="badge bg-primary-subtle text-primary ms-1">auto</span>
@@ -72,7 +72,8 @@
                                     {{ $payment->status }}
                                 </span>
                             </td>
-                            <td class="text-body-tertiary small">{{ $payment->created_at->format('d M Y H:i') }}</td>
+                            {{-- India time, like the payment date beside it. --}}
+                            <td class="text-body-tertiary small">{{ \App\Support\BusinessDay::label($payment->created_at) }}</td>
                             <td class="small">
                                 @if ($payment->status === 'verified')
                                     <span class="fw-semibold">{{ \App\Support\BusinessDay::label($payment->paid_at ?? $payment->verified_at) }}</span>

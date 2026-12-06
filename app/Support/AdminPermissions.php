@@ -19,7 +19,7 @@ class AdminPermissions
     public const GROUPS = [
         'Operations' => [
             'members' => ['Members & network', 'View members, their profiles and genealogy trees, and the Pending activation list (people who registered but have not paid).'],
-            'regions' => ['Regions', 'See each region, its tree and invite link, and create or edit regions.'],
+            'regions' => ['Regions', 'See each region and its tree, and create or edit regions.'],
             'orders' => ['Orders', 'View all orders and cancel unpaid ones.'],
             'payments' => ['Payments', 'Verify or reject payment submissions. Also opens the Pending activation list, to see who is still to pay.'],
             'cycles' => ['Cycles', 'Create and approve compensation cycles, which posts income to members. Money totals stay hidden without Finance access.'],

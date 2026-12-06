@@ -44,7 +44,7 @@ class LoginController extends Controller
         $result = $this->otp->issue($data['phone'], 'login', Member::where('phone', $data['phone'])->value('name'));
 
         if ($result['throttled']) {
-            return back()->withErrors(['phone' => "Please wait {$result['retry_after']}s before requesting another OTP."]);
+            return back()->withErrors(['phone' => "Please wait {$result['retry_in']} before requesting another OTP."]);
         }
 
         $request->session()->put('pending_login_phone', $data['phone']);
@@ -76,7 +76,7 @@ class LoginController extends Controller
         $result = $this->otp->issue($phone, 'login', Member::where('phone', $phone)->value('name'));
 
         if ($result['throttled']) {
-            return back()->withErrors(['otp' => "Please wait {$result['retry_after']}s before requesting another OTP."]);
+            return back()->withErrors(['otp' => "Please wait {$result['retry_in']} before requesting another OTP."]);
         }
 
         return redirect()->route('login.verify')->with('debug_code', $result['debug_code']);
@@ -114,7 +114,15 @@ class LoginController extends Controller
     public function destroy(Request $request): RedirectResponse
     {
         Auth::guard('member')->logout();
-        $request->session()->invalidate();
+
+        // Someone signed in to the admin console in the same browser stays signed in there: only the member side ends.
+        if (Auth::guard('web')->check()) {
+            $request->session()->forget(['intended_plan_id', 'invited_plan', 'invited_side', 'invited_sponsor', 'pending_login_phone', 'pending_registration']);
+            $request->session()->regenerate();
+        } else {
+            $request->session()->invalidate();
+        }
+
         $request->session()->regenerateToken();
 
         return redirect()->route('login');

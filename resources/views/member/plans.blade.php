@@ -6,26 +6,40 @@
     @error('plan') <div class="alert alert-danger py-2">{{ $message }}</div> @enderror
 
     @if (! auth('member')->user()->hasBought())
-        @php $waiting = auth('member')->user()->orders()->where('status', 'pending_payment')->latest()->first(); @endphp
-        @if ($waiting)
+        @php
+            $waiting = auth('member')->user()->orders()->with('payment')->where('status', 'pending_payment')->latest()->first();
+            $waitingPayment = $waiting?->payment?->status;
+        @endphp
+        @if ($waiting && $waitingPayment === 'pending')
+            {{-- The money has been sent: say so, and do not ask for it again. --}}
+            <div class="alert alert-info d-flex flex-wrap gap-2 align-items-center justify-content-between" role="status">
+                <div><i class="bi bi-hourglass-split me-1"></i><strong>We have your payment</strong> for order {{ $waiting->order_code }}. Our team is checking it; your wallet, team and earnings open as soon as it is approved.</div>
+                <a href="{{ route('member.orders.index') }}" class="btn btn-sm btn-outline-secondary">View order</a>
+            </div>
+        @elseif ($waiting && $waitingPayment === 'rejected')
+            <div class="alert alert-danger d-flex flex-wrap gap-2 align-items-center justify-content-between" role="alert">
+                <div><i class="bi bi-exclamation-triangle-fill me-1"></i><strong>Your payment for order {{ $waiting->order_code }} could not be verified.</strong> Check the reference number against your bank receipt and send it again.</div>
+                <a href="{{ route('member.orders.pay', $waiting) }}" class="btn btn-sm btn-danger">Send payment again</a>
+            </div>
+        @elseif ($waiting)
             <div class="alert alert-warning d-flex flex-wrap gap-2 align-items-center justify-content-between" role="status">
                 <div><i class="bi bi-hourglass-split me-1"></i><strong>Complete your payment</strong> for order {{ $waiting->order_code }} to activate your account.</div>
                 <a href="{{ route('member.orders.pay', $waiting) }}" class="btn btn-sm btn-warning">Pay now</a>
             </div>
+        @else
+            <div class="alert alert-success d-flex gap-2 align-items-start" role="status">
+                <i class="bi bi-stars fs-5"></i>
+                <div><strong>Choose a plan to get started.</strong> Your wallet, team and earnings open as soon as your first payment is approved.</div>
+            </div>
         @endif
-        <div class="alert alert-success d-flex gap-2 align-items-start" role="status">
-            <i class="bi bi-stars fs-5"></i>
-            <div><strong>Choose a plan to get started.</strong> Your wallet, team and earnings open as soon as your first payment is approved.</div>
-        </div>
-        @include('member.partials.share-links', ['member' => auth('member')->user()])
     @endif
     <p class="text-secondary mb-3">
         Pick a wellness plan bundle — you'll confirm billing and complete payment on the next step.
-        @if ($region ?? null)<span class="badge bg-info-subtle text-info-emphasis border border-info-subtle ms-1"><i class="bi bi-geo-alt me-1"></i>{{ $region->name }} region plans</span>@endif
+        @if ($region ?? null)<span class="badge bg-info-subtle text-info-emphasis border border-info-subtle ms-1"><i class="bi bi-geo-alt me-1"></i>Plans for {{ $region->name }}</span>@endif
     </p>
 
-    {{-- Plans Comparison Table --}}
-    <div class="card border mb-4">
+    {{-- Plans Comparison Table. Wide by nature, so on a phone only the cards below are shown: they carry the same plans. --}}
+    <div class="card border mb-4 d-none d-md-block">
         <div class="card-header bg-light-subtle border-bottom py-3 d-flex align-items-center justify-content-between flex-wrap gap-2">
             <div>
                 <h2 class="h6 mb-0 fw-semibold"><i class="bi bi-table me-2 text-success"></i>Plan Bundles Comparison</h2>
@@ -115,4 +129,11 @@
             </div>
         @endforeach
     </div>
+
+    {{-- Invite links for someone who has not activated yet: below the plans, so buying comes first on a small screen. --}}
+    @if (! auth('member')->user()->hasBought())
+        <div class="mt-4">
+            @include('member.partials.share-links', ['member' => auth('member')->user()])
+        </div>
+    @endif
 @endsection

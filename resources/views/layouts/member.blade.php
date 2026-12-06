@@ -71,8 +71,8 @@
                         <span class="badge rounded-pill {{ $currentMember->status === 'active' ? 'bg-success text-white' : 'bg-secondary text-white' }} text-capitalize" style="font-size: .65rem;">
                             {{ $currentMember->status }}
                         </span>
-                        <span class="badge rounded-pill bg-warning text-dark text-capitalize" style="font-size: .65rem;">
-                            <i class="bi bi-award-fill me-1"></i>{{ $currentMember->rank }}
+                        <span class="badge rounded-pill bg-warning text-dark " style="font-size: .65rem;">
+                            <i class="bi bi-award-fill me-1"></i>{{ $currentMember->rankLabel() }}
                         </span>
                     </div>
                     @endif
@@ -116,7 +116,7 @@
                 @if ($currentMember)
                     <div class="member-profile-card mb-3">
                         <div class="fw-semibold text-white small">{{ $currentMember->name }}</div>
-                        <div class="font-monospace text-white-50 small">{{ $currentMember->member_code }}@if ($bought) · <span class="text-capitalize">{{ $currentMember->rank }}</span>@endif</div>
+                        <div class="font-monospace text-white-50 small">{{ $currentMember->member_code }}@if ($bought) · <span>{{ $currentMember->rankLabel() }}</span>@endif</div>
                     </div>
                 @endif
                 <nav class="nav flex-column gap-1">

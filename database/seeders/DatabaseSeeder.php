@@ -6,8 +6,9 @@ use App\Models\Category;
 use App\Models\Plan;
 use App\Models\Product;
 use App\Models\Rank;
+use App\Models\Region;
 use App\Models\Setting;
-use App\Models\User;
+use App\Support\CompensationSettings;
 use Illuminate\Database\Console\Seeds\WithoutModelEvents;
 use Illuminate\Database\Seeder;
 
@@ -33,6 +34,15 @@ class DatabaseSeeder extends Seeder
             'match_cap_per_week' => 150000,
         ] as $key => $value) {
             Setting::set($key, $value);
+        }
+
+        // A cycle refuses to run, and income is not paid at approval, until every required setting has been saved.
+        // The two the list above does not cover are saved here, unless the admin has already chosen their own.
+        if (Setting::get('circuit_breaker_pct') === null) {
+            Setting::set('circuit_breaker_pct', CompensationSettings::defaults()['circuit_breaker_pct']);
+        }
+        if (Setting::get('level_payout_pcts') === null) {
+            Setting::setLevelPercentages(CompensationSettings::defaults()['level_payout_pcts']);
         }
 
         foreach ([
@@ -90,6 +100,11 @@ class DatabaseSeeder extends Seeder
             ['name' => 'Elite', 'slug' => 'elite', 'price' => 10000, 'bv' => 4000, 'qty' => [8, 6, 4]],
         ];
 
+        // Model events are off in this seeder, so the region a plan normally gets when it is created is set here.
+        // Without it the plan belongs to no region and no member can see or buy it. A plan that already has a
+        // region (the admin may have moved it) is left where it is.
+        $regionId = Region::fallbackId();
+
         foreach ($bundles as $b) {
             $plan = Plan::updateOrCreate(['slug' => $b['slug']], [
                 'name' => $b['name'],
@@ -98,6 +113,10 @@ class DatabaseSeeder extends Seeder
                 'bv' => $b['bv'],
                 'is_active' => true,
             ]);
+
+            if ($plan->region_id === null) {
+                $plan->update(['region_id' => $regionId]);
+            }
 
             $plan->products()->sync([
                 $syrupProduct->id => ['qty' => $b['qty'][0]],

@@ -4,13 +4,17 @@ namespace App\Services;
 
 use App\Models\Cycle;
 use App\Models\LedgerEntry;
+use App\Models\LockedIncome;
 use App\Models\Member;
 use App\Models\Order;
 use App\Models\Payment;
 use App\Models\Plan;
+use App\Models\Region;
+use App\Models\Scopes\AdminRegionScope;
 use App\Models\Setting;
 use App\Models\Withdrawal;
 use App\Support\Gst;
+use App\Support\ReportNames;
 use Carbon\Carbon;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Builder;
@@ -63,7 +67,7 @@ class ReportService
      */
     private function cycles(): Builder
     {
-        return Cycle::query()->when(\App\Models\Scopes\AdminRegionScope::ids() !== null, fn (Builder $q) => $q->whereRaw('1 = 0'));
+        return Cycle::query()->when(AdminRegionScope::ids() !== null, fn (Builder $q) => $q->whereRaw('1 = 0'));
     }
 
     private function plans(): Builder
@@ -126,7 +130,7 @@ class ReportService
      */
     public function regionBreakdown(Carbon $from, Carbon $to): Collection
     {
-        return \App\Models\Region::orderBy('sort_order')->get()->map(function (\App\Models\Region $r) use ($from, $to) {
+        return Region::orderBy('sort_order')->get()->map(function (Region $r) use ($from, $to) {
             $scoped = (new self)->forRegion($r->id);
             $orders = $scoped->orders()->whereBetween('created_at', [$from, $to])->whereIn('status', ['paid', 'settled'])->with('plan.products')->get();
             $revenue = (float) $orders->sum('amount');
@@ -486,8 +490,8 @@ class ReportService
         $walletLiability = (float) $this->ledger()->sum('amount');
 
         // Sponsor income nobody earned because the sponsor was not active that day: the company keeps it.
-        $keptSponsor = \App\Models\LockedIncome::ready()
-            ? (float) $this->inRegion(\App\Models\LockedIncome::query(), 'member')->where('type', 'sponsor')->whereBetween('created_at', [$from, $to])->sum('amount')
+        $keptSponsor = LockedIncome::ready()
+            ? (float) $this->inRegion(LockedIncome::query(), 'member')->where('type', 'sponsor')->whereBetween('created_at', [$from, $to])->sum('amount')
             : 0.0;
 
         return [
@@ -590,7 +594,7 @@ class ReportService
         $ledger = $ids->isEmpty() ? collect() : $this->ledger()->whereIn('cycle_id', $ids)->whereIn('type', ['self', 'sponsor', 'matching', 'rank'])
             ->selectRaw('cycle_id, type, sum(amount) as s')->groupBy('cycle_id', 'type')->get()->groupBy('cycle_id');
 
-        $locked = ($ids->isEmpty() || ! \App\Models\LockedIncome::ready()) ? collect() : $this->inRegion(\App\Models\LockedIncome::query(), 'member')
+        $locked = ($ids->isEmpty() || ! LockedIncome::ready()) ? collect() : $this->inRegion(LockedIncome::query(), 'member')
             ->whereIn('cycle_id', $ids)->selectRaw('cycle_id, type, sum(amount) as s')->groupBy('cycle_id', 'type')->get()->groupBy('cycle_id');
 
         $sum = fn ($rows, string $type) => (float) ($rows?->firstWhere('type', $type)?->s ?? 0);
@@ -649,7 +653,7 @@ class ReportService
         return [
             'order' => $order,
             'lines' => $this->ledger()->where('order_id', $order->id)->with('member')->orderBy('id')->get(),
-            'kept' => \App\Models\LockedIncome::ready() ? \App\Models\LockedIncome::where('order_id', $order->id)->with('member')->orderBy('id')->get() : collect(),
+            'kept' => LockedIncome::ready() ? LockedIncome::where('order_id', $order->id)->with('member')->orderBy('id')->get() : collect(),
         ];
     }
     // ------------------------------------------------------------------------------------------ 7th level cascade
@@ -843,10 +847,8 @@ class ReportService
         foreach ($matchingEntries as $entry) {
             $earnerId = $entry->member_id;
 
-            $level = 1;
-            if (preg_match('/Level (\d+)/', (string) $entry->description, $m)) {
-                $level = (int) $m[1];
-            }
+            // A root's last-slot payout is written "Root matching (level N, ...)", with a small "l".
+            $level = $this->cascadeLevel((string) $entry->description) ?? 1;
 
             if (! isset($matchingByLevel[$level])) {
                 $matchingByLevel[$level] = [
@@ -1007,7 +1009,7 @@ class ReportService
         $route = request()->route()?->getName();
         $period = $route === 'admin.reports.gst.csv' ? GstReportService::month(request()->query('month'))->format('Y-m') : null;
 
-        return \App\Support\ReportNames::fileName($route, $this->regionId, $period);
+        return ReportNames::fileName($route, $this->regionId, $period);
     }
 
     public function csv(Collection|array $rows, array $headers): StreamedResponse

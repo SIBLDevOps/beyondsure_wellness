@@ -53,9 +53,12 @@
         <div class="max-w-6xl mx-auto px-6 py-5 flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-ink-400">
             <div>{{ Site::text('site_footer_text') }}</div>
             <div class="flex gap-4">
-                <span>Terms of Service</span>
-                <span>Privacy Policy</span>
-                <span>Refund Policy</span>
+                {{-- Each policy is shown only once its page address has been saved (Admin -> Website -> Footer), so there is never a dead label. --}}
+                @foreach (['site_terms_url' => 'Terms of Service', 'site_privacy_url' => 'Privacy Policy', 'site_refund_url' => 'Refund Policy'] as $urlKey => $label)
+                    @if (($url = trim(Site::text($urlKey))) && preg_match('#^https?://#i', $url))
+                        <a href="{{ $url }}" target="_blank" rel="noopener" class="hover:text-brand-300">{{ $label }}</a>
+                    @endif
+                @endforeach
             </div>
         </div>
     </div>

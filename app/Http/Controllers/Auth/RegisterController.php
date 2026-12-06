@@ -8,6 +8,7 @@ use App\Models\Member;
 use App\Models\Plan;
 use App\Models\Region;
 use App\Models\Setting;
+use App\Services\MemberMailer;
 use App\Services\MemberService;
 use App\Services\OtpService;
 use Illuminate\Http\RedirectResponse;
@@ -179,7 +180,7 @@ class RegisterController extends Controller
         $result = $this->otp->issue($data['phone'], 'register', $data['name'] ?? null);
 
         if ($result['throttled']) {
-            return back()->withErrors(['phone' => "Please wait {$result['retry_after']}s before requesting another OTP."]);
+            return back()->withErrors(['phone' => "Please wait {$result['retry_in']} before requesting another OTP."]);
         }
 
         $request->session()->put('pending_registration', $data);
@@ -211,7 +212,7 @@ class RegisterController extends Controller
         $result = $this->otp->issue($pending['phone'], 'register', $pending['name'] ?? null);
 
         if ($result['throttled']) {
-            return back()->withErrors(['otp' => "Please wait {$result['retry_after']}s before requesting another OTP."]);
+            return back()->withErrors(['otp' => "Please wait {$result['retry_in']} before requesting another OTP."]);
         }
 
         return redirect()->route('register.verify')->with('debug_code', $result['debug_code']);
@@ -281,8 +282,8 @@ class RegisterController extends Controller
 
         // Welcome the new member and tell their sponsor (each only if there is an email address to send to).
         $member->load('sponsor', 'interestedPlan');
-        app(\App\Services\MemberMailer::class)->welcome($member);
-        app(\App\Services\MemberMailer::class)->sponsorNewMember($member);
+        app(MemberMailer::class)->welcome($member);
+        app(MemberMailer::class)->sponsorNewMember($member);
 
         // Straight to payment for the plan they chose (an unpaid order is created by the redirect below).
         if (! empty($pending['plan_id'])) {
