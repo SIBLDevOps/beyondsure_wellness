@@ -52,6 +52,7 @@
         </div>
         <div class="d-flex gap-2 flex-shrink-0">
             @if ($can('admin.reports.levels'))<a href="{{ route('admin.reports.levels') }}" class="btn btn-outline-primary"><i class="bi bi-diagram-3 me-1"></i>Level distribution</a>@endif
+            @if ($can('admin.plans.import'))<a href="{{ route('admin.plans.import') }}" class="btn btn-outline-success"><i class="bi bi-file-earmark-excel me-1"></i>Bulk upload</a>@endif
             @if ($can('admin.plans.create'))<a href="{{ route('admin.plans.create', $regionId ? ['region' => $regionId] : []) }}" class="btn btn-success"><i class="bi bi-plus-lg me-1"></i>New plan</a>@endif
         </div>
     </div>

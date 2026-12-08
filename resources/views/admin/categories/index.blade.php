@@ -11,9 +11,14 @@
             is for organization only and doesn't affect cost or compensation calculations.
         </p>
         @if ($canEdit)
-        <a href="{{ route('admin.categories.create') }}" class="btn btn-success flex-shrink-0">
-            <i class="bi bi-plus-lg me-1"></i>New category
-        </a>
+        <div class="d-flex gap-2 flex-shrink-0 flex-wrap">
+            <a href="{{ route('admin.categories.import') }}" class="btn btn-outline-success">
+                <i class="bi bi-file-earmark-excel me-1"></i>Bulk upload
+            </a>
+            <a href="{{ route('admin.categories.create') }}" class="btn btn-success">
+                <i class="bi bi-plus-lg me-1"></i>New category
+            </a>
+        </div>
         @endif
     </div>
 

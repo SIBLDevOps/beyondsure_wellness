@@ -7,6 +7,7 @@ use App\Http\Controllers\Admin\AdminOtpChallengeController;
 use App\Http\Controllers\Admin\AnnouncementController;
 use App\Http\Controllers\Admin\AuditLogController;
 use App\Http\Controllers\Admin\CategoryController as AdminCategoryController;
+use App\Http\Controllers\Admin\CategoryImportController;
 use App\Http\Controllers\Admin\CycleController;
 use App\Http\Controllers\Admin\CycleSimulationController;
 use App\Http\Controllers\Admin\DashboardController;
@@ -17,6 +18,7 @@ use App\Http\Controllers\Admin\MessageController as AdminMessageController;
 use App\Http\Controllers\Admin\OrderController as AdminOrderController;
 use App\Http\Controllers\Admin\PaymentController as AdminPaymentController;
 use App\Http\Controllers\Admin\PlanController as AdminPlanController;
+use App\Http\Controllers\Admin\PlanImportController;
 use App\Http\Controllers\Admin\ProductController as AdminProductController;
 use App\Http\Controllers\Admin\ProductImportController;
 use App\Http\Controllers\Admin\RefundController;
@@ -134,11 +136,16 @@ Route::prefix('admin')->name('admin.')->group(function () {
         Route::post('/logout', [AdminAuthController::class, 'destroy'])->name('logout');
         Route::get('/', [DashboardController::class, 'index'])->name('dashboard');
 
+        // Bulk upload from Excel (categories, products, plans). Declared before each resource so "import" is never
+        // read as an id.
+        Route::get('categories/import', [CategoryImportController::class, 'create'])->name('categories.import');
+        Route::post('categories/import', [CategoryImportController::class, 'store'])->name('categories.import.store');
+        Route::get('categories/import/template', [CategoryImportController::class, 'template'])->name('categories.import.template');
+        Route::get('categories/import/sample', [CategoryImportController::class, 'sample'])->name('categories.import.sample');
         Route::resource('categories', AdminCategoryController::class)->except('show', 'destroy')
             ->parameters(['categories' => 'category']);
         Route::delete('categories/{category}', [AdminCategoryController::class, 'destroy'])->name('categories.destroy');
 
-        // Bulk upload from Excel. Declared before the resource so "import" is never read as a product id.
         Route::get('products/import', [ProductImportController::class, 'create'])->name('products.import');
         Route::post('products/import', [ProductImportController::class, 'store'])->name('products.import.store');
         Route::get('products/import/template', [ProductImportController::class, 'template'])->name('products.import.template');
@@ -146,6 +153,10 @@ Route::prefix('admin')->name('admin.')->group(function () {
         Route::resource('products', AdminProductController::class)->except('show')
             ->parameters(['products' => 'product']);
 
+        Route::get('plans/import', [PlanImportController::class, 'create'])->name('plans.import');
+        Route::post('plans/import', [PlanImportController::class, 'store'])->name('plans.import.store');
+        Route::get('plans/import/template', [PlanImportController::class, 'template'])->name('plans.import.template');
+        Route::get('plans/import/sample', [PlanImportController::class, 'sample'])->name('plans.import.sample');
         Route::put('plans/{plan}/toggle', [AdminPlanController::class, 'toggle'])->name('plans.toggle');
         Route::resource('plans', AdminPlanController::class)->except('show', 'destroy')
             ->parameters(['plans' => 'plan']);
