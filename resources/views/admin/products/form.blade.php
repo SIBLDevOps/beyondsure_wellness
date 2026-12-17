@@ -5,7 +5,8 @@
 @section('content')
     @php
         $finance = auth()->user()->canSeeFinance();
-        $slabs = [[0, 'Exempt', 'Free benefits, basic items'], [5, 'AYUSH / Meds', null], [12, 'Wellness', null], [18, 'Supplements', null], [28, 'Luxury', null]];
+        $slabLabels = [0 => 'Exempt', 5 => 'AYUSH / Meds', 12 => 'Wellness', 18 => 'Supplements', 28 => 'Luxury', 40 => 'Special'];
+        $slabs = array_map(fn ($r) => [$r, $slabLabels[$r] ?? 'GST'], \App\Support\Gst::RATES);
         $sell = (float) old('sell_price', $product->sell_price ?? 0);
         $cost = (float) old('cost_price', $product->cost_price ?? 0);
         $rate = old('gst_pct', $product->gst_pct);
@@ -132,12 +133,12 @@
                                         @endforeach
                                     </div>
                                     <div class="input-group" style="max-width: 220px;">
-                                        <input name="gst_pct" id="gst_pct" type="number" step="0.01" min="0" max="100" value="{{ $rate }}" placeholder="Other rate" required
+                                        <input name="gst_pct" id="gst_pct" type="number" step="0.01" min="0" max="100" value="{{ is_numeric($rate) ? (string) (float) $rate : $rate }}" placeholder="e.g. 18" required
                                             class="form-control font-monospace @error('gst_pct') is-invalid @enderror">
                                         <span class="input-group-text">%</span>
                                         @error('gst_pct') <div class="invalid-feedback">{{ $message }}</div> @enderror
                                     </div>
-                                    <div class="pf-hint">Pick a standard slab or type any rate. Every product needs one — enter 0 if it is exempt.</div>
+                                    <div class="pf-hint">Pick one of the GST slabs ({{ \App\Support\Gst::ratesLabel() }}%). Every product needs one — choose 0 if it is exempt.</div>
                                     <div class="alert alert-warning py-2 px-3 small mt-2 mb-0 d-none" id="gstMissing"><i class="bi bi-exclamation-triangle me-1"></i>No GST rate set yet. Until you choose one, this product is taxed at 0%.</div>
                                 </div>
                             @else

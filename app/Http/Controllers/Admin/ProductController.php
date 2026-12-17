@@ -56,7 +56,11 @@ class ProductController extends Controller
             'description' => ['nullable', 'string', 'max:100000', \App\Support\RichText::maxText(2000)],
             'cost_price' => [auth()->user()->canSeeFinance() ? 'required' : 'nullable', 'numeric', 'min:0'],
             'sell_price' => ['required', 'numeric', 'min:0'],
-            'gst_pct' => [auth()->user()->canSeeFinance() ? 'required' : 'nullable', 'numeric', 'min:0', 'max:100'],
+            'gst_pct' => ['bail', auth()->user()->canSeeFinance() ? 'required' : 'nullable', 'numeric', function (string $attribute, mixed $value, \Closure $fail) {
+                if (! \App\Support\Gst::isAllowedRate($value)) {
+                    $fail('GST rate must be one of the GST slabs: '.\App\Support\Gst::ratesLabel().'%.');
+                }
+            }],
             'benefit_group' => ['nullable', 'string', 'max:255'],
             'usage_limit' => ['nullable', 'integer', 'min:1'],
             'usage_period' => ['nullable', 'in:year,month,lifetime'],
@@ -71,8 +75,7 @@ class ProductController extends Controller
             'sell_price.required' => 'Sell price is required (taxable retail value).',
             'sell_price.min' => 'Sell price cannot be negative.',
             'gst_pct.required' => 'GST rate is required for every product (enter 0 for exempt items).',
-            'gst_pct.min' => 'GST percentage cannot be negative.',
-            'gst_pct.max' => 'GST percentage cannot exceed 100%.',
+            'gst_pct.numeric' => 'GST rate must be a number, e.g. 18 for 18%.',
         ]);
 
         // The description comes from a rich-text editor: keep only safe formatting. An empty editor means none.

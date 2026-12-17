@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Models\Category;
 use App\Models\Product;
+use App\Support\Gst;
 use App\Support\RichText;
 use Illuminate\Support\Collection;
 
@@ -19,7 +20,7 @@ class ProductImportService extends SpreadsheetImportService
         'category' => ['Category', true, 'The name of a category that already exists (see the list on the Instructions sheet).'],
         'cost_price' => ['Cost Price', true, 'What the product costs the company, without ₹. Enter 0 for a free benefit.'],
         'sell_price' => ['Sell Price', true, 'The taxable retail value, without ₹.'],
-        'gst_pct' => ['GST %', true, 'The GST rate as a number: 0, 5, 12, 18 or 28.'],
+        'gst_pct' => ['GST %', true, ''],   // the hint is built from Gst::RATES in columns()
         'description' => ['Description', false, 'Optional. Plain text, up to 2,000 characters.'],
         'benefit_group' => ['Benefit Group', false, 'Optional. For complimentary benefits, e.g. Health & Digital Care.'],
         'usage_limit' => ['Usage Limit', false, 'Optional. A whole number, e.g. 2.'],
@@ -38,7 +39,16 @@ class ProductImportService extends SpreadsheetImportService
 
     public function columns(bool $finance): array
     {
-        return $finance ? self::COLUMNS : array_diff_key(self::COLUMNS, array_flip(self::FINANCE_ONLY));
+        $columns = self::COLUMNS;
+        $columns['gst_pct'][2] = 'Pick the GST rate from the list: '.Gst::ratesLabel().' (18 means 18%). Enter 0 for an exempt item.';
+
+        return $finance ? $columns : array_diff_key($columns, array_flip(self::FINANCE_ONLY));
+    }
+
+    /** 18.0 → "18", 0.25 → "0.25". */
+    private function number(float $value): string
+    {
+        return rtrim(rtrim(number_format($value, 2, '.', ''), '0'), '.');
     }
 
     public function names(): array
@@ -73,7 +83,7 @@ class ProductImportService extends SpreadsheetImportService
             'category' => ['required'],
             'cost_price' => [$money, 'numeric', 'min:0'],
             'sell_price' => ['required', 'numeric', 'min:0'],
-            'gst_pct' => [$money, 'numeric', 'min:0', 'max:100'],
+            'gst_pct' => [$money, 'numeric'],   // which numbers are allowed is checked against Gst::RATES below
             'description' => ['nullable', 'string', 'max:2000'],
             'benefit_group' => ['nullable', 'string', 'max:255'],
             'usage_limit' => ['nullable', 'integer', 'min:1'],
@@ -84,12 +94,14 @@ class ProductImportService extends SpreadsheetImportService
             'is_active.in' => 'Active must be Yes or No',
         ]);
 
-        // A rate between 0 and 1 is almost always a percentage read as a fraction (0.18 for 18%): the whole plan's GST
-        // would come out about a hundred times too small, so stop rather than save it.
+        // GST must be one of the GST slabs, written as a whole-number percentage. A fraction (0.18 for 18%) would make
+        // every plan's GST about a hundred times too small, so it is refused with a pointer to what was meant.
         $gst = $row['gst_pct'] ?? '';
-        if (is_numeric($gst) && (float) $gst > 0 && (float) $gst < 1) {
-            $meant = rtrim(rtrim(number_format((float) $gst * 100, 2), '0'), '.');
-            $problems[] = "GST % is {$gst}: enter the rate as a whole number, e.g. {$meant} for {$meant}%";
+        if ($gst !== '' && is_numeric($gst) && ! Gst::isAllowedRate($gst)) {
+            $meant = (float) $gst * 100;
+            $problems[] = (float) $gst > 0 && (float) $gst < 1 && Gst::isAllowedRate($meant)
+                ? "GST % is {$gst}: enter it as a percentage, {$this->number($meant)} for {$this->number($meant)}%"
+                : "GST % is {$gst}: it must be one of the GST rates ".Gst::ratesLabel();
         }
 
         $category = $this->categories[$this->key($row['category'] ?? '')] ?? null;
@@ -166,6 +178,7 @@ class ProductImportService extends SpreadsheetImportService
     {
         return [
             'category' => ['values' => Category::orderBy('name')->pluck('name')->all(), 'title' => 'Your categories (enter one of these names in the Category column)'],
+            'gst_pct' => ['values' => array_map('strval', Gst::RATES), 'strict' => 'GST % must be one of the GST rates: '.Gst::ratesLabel().'.'],
             'usage_period' => ['values' => ['year', 'month', 'lifetime']],
             'is_active' => ['values' => ['Yes', 'No']],
         ];

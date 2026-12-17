@@ -19,6 +19,28 @@ use App\Models\Plan;
 class Gst
 {
     /**
+     * The only GST rates a product may carry, as whole-number percentages (18 means 18%). Every way a rate comes in
+     * (the product form and the Excel upload) is checked against this list, so a rate typed as a fraction (0.18) or
+     * a typo (180) can never reach a plan's price.
+     */
+    public const RATES = [0, 5, 12, 18, 28, 40];
+
+    /** Is $value one of the allowed rates? Accepts 18, 18.0, "18" and "18.00". */
+    public static function isAllowedRate(mixed $value): bool
+    {
+        return is_numeric($value) && in_array((float) $value, array_map('floatval', self::RATES), true);
+    }
+
+    /** "0, 5, 12, 18, 28 or 40" — for messages. */
+    public static function ratesLabel(): string
+    {
+        $rates = self::RATES;
+        $last = array_pop($rates);
+
+        return implode(', ', $rates).' or '.$last;
+    }
+
+    /**
      * GST is set product by product; there is no company-wide rate. A product whose rate has not
      * been entered yet (legacy data, or one added by someone without Finance access) is treated as
      * 0% and flagged "GST not set" in the product list until Finance fills it in.

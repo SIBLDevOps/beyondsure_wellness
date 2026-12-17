@@ -68,9 +68,9 @@ abstract class SpreadsheetImportService
     /**
      * Pick-lists for the template: field => ['values' => [...], 'title' => heading on the Instructions sheet]. A list
      * with a title is written out on the Instructions sheet (and can be as long as needed); one without is short and
-     * fixed, like Yes / No.
+     * fixed, like Yes / No. A list with 'strict' (the message to show) makes Excel refuse any value not on it.
      *
-     * @return array<string, array{values: list<string>, title?: string}>
+     * @return array<string, array{values: list<string>, title?: string, strict?: string}>
      */
     protected function pickLists(bool $finance): array
     {
@@ -224,6 +224,12 @@ abstract class SpreadsheetImportService
 
             $validation = new DataValidation;
             $validation->setType(DataValidation::TYPE_LIST)->setAllowBlank(true)->setShowDropDown(true)->setFormula1($formula);
+
+            // A strict list: Excel itself refuses any other value as it is typed, with this message.
+            if (isset($list['strict'])) {
+                $validation->setShowErrorMessage(true)->setErrorStyle(DataValidation::STYLE_STOP)
+                    ->setErrorTitle('Not allowed')->setError($list['strict']);
+            }
             $sheet->setDataValidation($letters[$field].'2:'.$letters[$field].(static::MAX_ROWS + 1), $validation);
         }
 
