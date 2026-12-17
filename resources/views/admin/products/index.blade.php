@@ -151,6 +151,7 @@
             <div class="cx-empty"><i class="bi bi-box-seam"></i>No products yet. Add one, or bulk upload them from Excel.</div>
         @else
             <div class="cx-empty d-none" data-cx-empty="#productsTable"><i class="bi bi-search"></i>No products match.</div>
+            <div class="cx-pager" data-cx-pager="#productsTable"></div>
         @endif
     </div>
 @endsection

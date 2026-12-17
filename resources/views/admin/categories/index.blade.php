@@ -132,6 +132,7 @@
             <div class="cx-empty"><i class="bi bi-tags"></i>No categories yet. Create one, or bulk upload them from Excel.</div>
         @else
             <div class="cx-empty d-none" data-cx-empty="#categoriesTable"><i class="bi bi-search"></i>No categories match.</div>
+            <div class="cx-pager" data-cx-pager="#categoriesTable"></div>
         @endif
     </div>
 @endsection

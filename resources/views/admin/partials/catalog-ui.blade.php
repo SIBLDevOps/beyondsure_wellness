@@ -59,13 +59,24 @@
     .cx-icon-btn.danger:hover { border-color: var(--bs-danger); color: var(--bs-danger); background: #fff1f2; }
     .cx-icon-btn:disabled { opacity: .35; pointer-events: none; }
 
+    .cx-pager { display: flex; align-items: center; justify-content: space-between; gap: .75rem; flex-wrap: wrap; padding: .75rem 1rem; border-top: 1px solid var(--bs-border-color); }
+    .cx-pager .form-select { width: auto; padding-top: .2rem; padding-bottom: .2rem; font-size: .78rem; border-radius: .5rem; }
+    .cx-page { min-width: 32px; height: 32px; padding: 0 .55rem; display: inline-flex; align-items: center; justify-content: center; border: 1px solid var(--bs-border-color); background: #fff; border-radius: .55rem; font-size: .8rem; font-weight: 500; color: #475569; font-variant-numeric: tabular-nums; }
+    button.cx-page:hover:not(:disabled) { border-color: var(--bs-primary); color: var(--bs-primary); }
+    .cx-page.active { background: var(--bs-primary); border-color: var(--bs-primary); color: #fff; }
+    .cx-page:disabled { opacity: .4; }
+    .cx-page.gap { border-color: transparent; background: transparent; }
+    .cx-pager.standalone { border: 1px solid var(--bs-border-color); border-radius: 1rem; background: #fff; margin-top: 1rem; }
+
     .cx-empty { text-align: center; padding: 3rem 1rem; color: var(--bs-secondary-color); }
     .cx-empty i { font-size: 1.8rem; display: block; margin-bottom: .35rem; opacity: .6; }
 </style>
 <script>
     // Search box + segmented filter for a .cx-panel table or card grid.
     // <input data-cx-search="#target">, <div class="cx-seg" data-cx-filter="#target"><button data-filter="key">,
-    // rows/cards carry data-search="…" and data-tags="key1 key2". Optional [data-cx-count="#target"] shows "n of m".
+    // rows/cards carry data-search="…" and data-tags="key1 key2". Optional [data-cx-count="#target"] shows "n of m",
+    // and [data-cx-pager="#target"] holds the page buttons (on the target: data-cx-page-size, default 25, and
+    // data-cx-sizes, the "rows per page" choices, default 10,25,50,100).
     document.addEventListener('DOMContentLoaded', function () {
         document.querySelectorAll('[data-cx-search], [data-cx-filter]').forEach(function (el) {
             const sel = el.dataset.cxSearch || el.dataset.cxFilter;
@@ -77,30 +88,101 @@
             const seg = document.querySelector('[data-cx-filter="' + sel + '"]');
             const count = document.querySelector('[data-cx-count="' + sel + '"]');
             const empty = document.querySelector('[data-cx-empty="' + sel + '"]');
-            const items = [...target.querySelectorAll('[data-search]')];
-            let filter = 'all';
+            const pager = document.querySelector('[data-cx-pager="' + sel + '"]');
+            const total = target.querySelectorAll('[data-search]').length;
+            const sizes = (target.dataset.cxSizes || '10,25,50,100').split(',').map(Number);
+            let filter = 'all', page = 1, size = parseInt(target.dataset.cxPageSize || '25', 10);
 
+            function matches(it, q) {
+                return (!q || it.dataset.search.includes(q)) && (filter === 'all' || (' ' + it.dataset.tags + ' ').includes(' ' + filter + ' '));
+            }
+
+            // Pages are counted per list (a card grid and a table in the same target page together), in the order the
+            // rows are in now, so a sorted table pages through its sorted order.
             function apply() {
                 const q = (search?.value || '').trim().toLowerCase();
-                let shown = 0;
-                items.forEach(function (it) {
-                    const ok = (!q || it.dataset.search.includes(q)) && (filter === 'all' || (' ' + it.dataset.tags + ' ').includes(' ' + filter + ' '));
-                    it.classList.toggle('d-none', !ok);
-                    if (ok) shown++;
+                const groups = new Map();
+                target.querySelectorAll('[data-search]').forEach(function (it) {
+                    if (!groups.has(it.parentElement)) groups.set(it.parentElement, []);
+                    groups.get(it.parentElement).push(it);
                 });
-                if (count) count.textContent = shown === items.length ? items.length + ' shown' : shown + ' of ' + items.length + ' shown';
-                empty?.classList.toggle('d-none', shown > 0);
+
+                let found = 0;
+                groups.forEach(function (list) {
+                    const hits = list.filter(it => matches(it, q));
+                    found = Math.max(found, hits.length);
+                });
+                const pages = Math.max(1, Math.ceil(found / size));
+                page = Math.min(Math.max(1, page), pages);
+                const from = (page - 1) * size, to = from + size;
+
+                groups.forEach(function (list) {
+                    let i = 0;
+                    list.forEach(function (it) {
+                        const show = matches(it, q) && i >= from && i < to;
+                        if (matches(it, q)) i++;
+                        it.classList.toggle('d-none', !show);
+                    });
+                });
+
+                if (count) count.textContent = found === total ? total + ' total' : found + ' of ' + total + ' match';
+                empty?.classList.toggle('d-none', found > 0);
+                renderPager(found, pages, from, Math.min(to, found));
             }
+
+            function renderPager(found, pages, from, to) {
+                if (!pager) return;
+                pager.classList.toggle('d-none', found <= sizes[0]);
+                if (found <= sizes[0]) return;
+
+                // Page buttons: first, last, and two either side of the current page, with gaps as "…".
+                const nums = [];
+                for (let p = 1; p <= pages; p++) {
+                    if (p === 1 || p === pages || Math.abs(p - page) <= 1) nums.push(p);
+                    else if (nums[nums.length - 1] !== '…') nums.push('…');
+                }
+                const btn = (label, p, opts = {}) => '<button type="button" class="cx-page' + (opts.active ? ' active' : '') + '" data-page="' + p + '"'
+                    + (opts.disabled ? ' disabled' : '') + (opts.aria ? ' aria-label="' + opts.aria + '"' : '') + (opts.active ? ' aria-current="page"' : '') + '>' + label + '</button>';
+
+                pager.innerHTML =
+                    '<div class="cx-sub">Showing <b>' + (from + 1) + '–' + to + '</b> of <b>' + found + '</b></div>'
+                    + '<div class="d-flex align-items-center gap-3 flex-wrap">'
+                    + '<label class="cx-sub d-flex align-items-center gap-2 mb-0">Rows per page <select class="form-select form-select-sm" data-size>'
+                    + sizes.map(s => '<option value="' + s + '"' + (s === size ? ' selected' : '') + '>' + s + '</option>').join('') + '</select></label>'
+                    + '<nav class="d-flex gap-1" aria-label="Pages">'
+                    + btn('<i class="bi bi-chevron-left"></i>', page - 1, {disabled: page === 1, aria: 'Previous page'})
+                    + nums.map(n => n === '…' ? '<span class="cx-page gap">…</span>' : btn(n, n, {active: n === page})).join('')
+                    + btn('<i class="bi bi-chevron-right"></i>', page + 1, {disabled: page === pages, aria: 'Next page'})
+                    + '</nav></div>';
+            }
+
+            pager?.addEventListener('click', function (e) {
+                const b = e.target.closest('button[data-page]');
+                if (!b || b.disabled) return;
+                page = parseInt(b.dataset.page, 10);
+                apply();
+                target.closest('.cx-panel, .tab-content')?.scrollIntoView({block: 'start', behavior: 'smooth'});
+            });
+            pager?.addEventListener('change', function (e) {
+                if (!e.target.matches('[data-size]')) return;
+                size = parseInt(e.target.value, 10);
+                page = 1;
+                apply();
+            });
+
+            // A column sort (admin.js) reorders the rows: show page 1 of the new order.
+            target.querySelectorAll('th[data-sort-key]').forEach(th => th.addEventListener('click', () => setTimeout(() => { page = 1; apply(); })));
 
             function setFilter(key) {
                 filter = key;
+                page = 1;
                 document.querySelectorAll('[data-cx-filter="' + sel + '"] button, [data-cx-stat="' + sel + '"]').forEach(function (b) {
                     b.classList.toggle('active', b.dataset.filter === key);
                 });
                 apply();
             }
 
-            search?.addEventListener('input', apply);
+            search?.addEventListener('input', () => { page = 1; apply(); });
             seg?.querySelectorAll('button').forEach(b => b.addEventListener('click', () => setFilter(b.dataset.filter)));
             document.querySelectorAll('[data-cx-stat="' + sel + '"]').forEach(b => b.addEventListener('click', () => setFilter(filter === b.dataset.filter ? 'all' : b.dataset.filter)));
 

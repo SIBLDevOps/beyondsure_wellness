@@ -136,7 +136,7 @@
             </div>
         </div>
 
-        <div class="tab-content" id="planViews">
+        <div class="tab-content" id="planViews" data-cx-page-size="12" data-cx-sizes="6,12,24,48">
             {{-- Cards --}}
             <div class="tab-pane fade show active" id="tab-cards" role="tabpanel">
                 <div class="row g-3">
@@ -330,5 +330,6 @@
             </div>
             <div class="cx-empty d-none" data-cx-empty="#planViews"><i class="bi bi-search"></i>No plans match.</div>
         </div>
+        <div class="cx-pager standalone" data-cx-pager="#planViews"></div>
     @endif
 @endsection
