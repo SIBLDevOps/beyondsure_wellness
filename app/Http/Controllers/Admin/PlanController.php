@@ -20,7 +20,7 @@ class PlanController extends Controller
     {
         $regions = Region::orderBy('sort_order')->get();
         $regionId = $request->filled('region') ? (int) $request->query('region') : null;
-        $plans = Plan::with(['products', 'region'])
+        $plans = Plan::with(['products.category', 'region'])
             ->when($regionId, fn ($q) => $q->where('region_id', $regionId))
             ->orderBy('region_id')->orderBy('price')->get();
 

@@ -61,6 +61,11 @@ class ProductImportService extends SpreadsheetImportService
     {
         $money = $finance ? 'required' : 'nullable';
 
+        // "18%" typed as text (or in a CSV) means 18.
+        if (isset($row['gst_pct'])) {
+            $row['gst_pct'] = trim(rtrim(trim($row['gst_pct']), '%'));
+        }
+
         // The same rules as the product form.
         $problems = $this->problems($row, [
             'name' => ['required', 'string', 'max:255'],
@@ -78,6 +83,14 @@ class ProductImportService extends SpreadsheetImportService
             'usage_period.in' => 'Usage Period must be year, month or lifetime',
             'is_active.in' => 'Active must be Yes or No',
         ]);
+
+        // A rate between 0 and 1 is almost always a percentage read as a fraction (0.18 for 18%): the whole plan's GST
+        // would come out about a hundred times too small, so stop rather than save it.
+        $gst = $row['gst_pct'] ?? '';
+        if (is_numeric($gst) && (float) $gst > 0 && (float) $gst < 1) {
+            $meant = rtrim(rtrim(number_format((float) $gst * 100, 2), '0'), '.');
+            $problems[] = "GST % is {$gst}: enter the rate as a whole number, e.g. {$meant} for {$meant}%";
+        }
 
         $category = $this->categories[$this->key($row['category'] ?? '')] ?? null;
         if (($row['category'] ?? '') !== '' && ! $category) {

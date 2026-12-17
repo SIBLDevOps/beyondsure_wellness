@@ -336,17 +336,36 @@ abstract class SpreadsheetImportService
     /**
      * Every row of the first sheet as plain values (the heading row first).
      *
+     * A cell formatted as a percentage holds a fraction: Excel shows "18%" but stores 0.18. Such a cell is read as the
+     * number shown (18), because every "%" column in these uploads expects the rate as a whole number.
+     *
      * @return list<array<int, mixed>>
      */
     private function read(string $path, string $extension): array
     {
         $reader = IOFactory::createReader(['xlsx' => 'Xlsx', 'xls' => 'Xls', 'csv' => 'Csv'][strtolower($extension)] ?? 'Xlsx');
-        $reader->setReadDataOnly(true);
-        $book = $reader->load($path);
-        $rows = $book->getSheet(0)->toArray(null, true, false, false);
+        $book = $reader->load($path);   // not data-only: the number format is needed to spot percentage cells
+        $sheet = $book->getSheet(0);
+        $rows = $sheet->toArray(null, true, false, true);   // keyed by row number and column letter
+
+        foreach ($sheet->getRowIterator() as $sheetRow) {
+            $cells = $sheetRow->getCellIterator();
+            $cells->setIterateOnlyExistingCells(true);
+
+            foreach ($cells as $cell) {
+                $r = $sheetRow->getRowIndex();
+                $c = $cell->getColumn();
+                $value = $rows[$r][$c] ?? null;
+
+                if ((is_int($value) || is_float($value)) && str_contains($cell->getStyle()->getNumberFormat()->getFormatCode(), '%')) {
+                    $rows[$r][$c] = round($value * 100, 6);
+                }
+            }
+        }
+
         $book->disconnectWorksheets();
 
-        return $rows;
+        return array_values(array_map('array_values', $rows));
     }
 
     /**
